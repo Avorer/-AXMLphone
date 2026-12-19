@@ -57,18 +57,25 @@ if ANDROID.is_dir():
 
     values = ANDROID / "res/values"
     values.mkdir(parents=True, exist_ok=True)
-    colors = values / "colors.xml"
-    if colors.exists():
-        tree = ET.parse(colors)
-        root = tree.getroot()
-    else:
-        root = ET.Element("resources")
-        tree = ET.ElementTree(root)
-    color = root.find("./color[@name='ic_launcher_background']")
+    # Capacitor's generated Android project already defines this color in
+    # ic_launcher_background.xml. Update that resource in place instead of
+    # creating a second resource with the same name.
+    color_file = None
+    color = None
+    for candidate in sorted(values.glob("*.xml")):
+        candidate_tree = ET.parse(candidate)
+        candidate_root = candidate_tree.getroot()
+        candidate_color = candidate_root.find("./color[@name='ic_launcher_background']")
+        if candidate_color is not None:
+            color_file, color, tree, root = candidate, candidate_color, candidate_tree, candidate_root
+            break
     if color is None:
+        color_file = values / "colors.xml"
+        tree = ET.ElementTree(ET.Element("resources"))
+        root = tree.getroot()
         color = ET.SubElement(root, "color", {"name":"ic_launcher_background"})
     color.text = BLUE
-    tree.write(colors, encoding="utf-8", xml_declaration=True)
+    tree.write(color_file, encoding="utf-8", xml_declaration=True)
 
     strings = values / "strings.xml"
     if strings.exists():
