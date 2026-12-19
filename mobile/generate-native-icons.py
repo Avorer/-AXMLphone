@@ -1,9 +1,7 @@
 #!/usr/bin/env python3
 """Generate native AXML launcher and notification icons from the canonical web icon."""
 from pathlib import Path
-import json
 import math
-import plistlib
 import xml.etree.ElementTree as ET
 
 from PIL import Image, ImageDraw
@@ -19,7 +17,6 @@ if icon.size != (512, 512):
 
 BLUE = "#328CE8"
 ANDROID = ROOT / "android/app/src/main"
-IOS_INFO = ROOT / "ios/App/App/Info.plist"
 
 def save_png(image, path):
     path = Path(path)
@@ -137,27 +134,5 @@ if ANDROID.is_dir():
     meta.set(ns + "resource", "@drawable/ic_stat_axml")
     ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
-
-# iOS launcher icon and explicit display name.
-if IOS_INFO.is_file():
-    with IOS_INFO.open("rb") as f:
-        info = plistlib.load(f)
-    info["CFBundleDisplayName"] = "AXML"
-    info["CFBundleName"] = "AXML"
-    with IOS_INFO.open("wb") as f:
-        plistlib.dump(info, f)
-
-    app_icon = ROOT / "ios/App/App/Assets.xcassets/AppIcon.appiconset"
-    app_icon.mkdir(parents=True, exist_ok=True)
-    save_png(icon.resize((1024, 1024), Image.Resampling.LANCZOS), app_icon / "AppIcon.png")
-    (app_icon / "Contents.json").write_text(json.dumps({
-        "images": [{
-            "filename": "AppIcon.png",
-            "idiom": "universal",
-            "platform": "ios",
-            "size": "1024x1024"
-        }],
-        "info": {"author": "xcode", "version": 1}
-    }, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 print("AXML native launcher icons, notification glyph and app display names generated.")
