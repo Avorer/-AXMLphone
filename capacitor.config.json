@@ -1,0 +1,20 @@
+{
+  "appId": "ru.avorerxml.mobile",
+  "appName": "AVORERXML",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  },
+  "ios": {
+    "contentInset": "automatic"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0
+    },
+    "StatusBar": {
+      "style": "LIGHT",
+      "backgroundColor": "#517da2"
+    }
+  }
+}
