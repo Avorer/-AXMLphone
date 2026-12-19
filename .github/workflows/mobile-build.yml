@@ -23,7 +23,10 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: npm run mobile:bundle
       - run: npx cap add android
+      - name: Add Firebase configuration
+        run: cp google-services.json android/app/google-services.json
       - run: npx cap sync android
       - uses: actions/setup-java@v4
         with:
