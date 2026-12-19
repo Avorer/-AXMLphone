@@ -169,7 +169,7 @@
     if (el("nsChipText")) el("nsChipText").onclick = function () { save({ showText: !state.settings.showText }).then(again, fail); again(); };
     onToggle("nsDeviceToggle", function () {
       // вызов прямо в клике: так браузер разрешает показать запрос на уведомления
-      var action = deviceInfo.status === "on" ? window.AvorerPush.disable : window.AvorerPush.enable, promise;
+      var controller = deviceInfo.platform === "android" ? window.AvorerNativePush : window.AvorerPush;\n      if (!controller) { fail(new Error("Уведомления недоступны на этом устройстве.")); return; }\n      var action = deviceInfo.status === "on" ? controller.disable : controller.enable, promise;
       try { promise = action(); } catch (e) { promise = Promise.reject(e); }
       promise.then(again, fail);
     });
@@ -193,7 +193,7 @@
       api.fitModal(true, "ns-host");
       bindMain(back, info);
     }
-    var deviceInfoPromise = window.AvorerPush ? window.AvorerPush.state() : Promise.resolve({ status: "unsupported", reason: "no-push" });
+    var isAndroidApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform() && window.Capacitor.getPlatform && window.Capacitor.getPlatform() === "android");\n    var deviceInfoPromise = isAndroidApp && window.AvorerNativePush ? window.AvorerNativePush.state() : (window.AvorerPush ? window.AvorerPush.state() : Promise.resolve({ status: "unsupported", reason: "no-push" }));
     Promise.all([load(false), deviceInfoPromise]).then(function (r) { paint(r[1]); }, function (e) {
       if (e && e.code === "auth") { api.signOut("Сессия завершена. Войдите снова."); return; }
       api.openModal(wrap(head("Уведомления", back) + '<div class="ns-scroll"><div class="ns-hint">Не удалось загрузить настройки. Проверьте соединение и откройте окно ещё раз.</div></div>'));
