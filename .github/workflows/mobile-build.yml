@@ -3,7 +3,7 @@ name: Сборка AVORERXML Mobile
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'fix/native-push-settings']
     paths:
       - 'www/**'
       - 'mobile/**'
