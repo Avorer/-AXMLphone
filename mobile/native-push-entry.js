@@ -51,6 +51,14 @@ import { PushNotifications } from "@capacitor/push-notifications";
     registering = true;
     try {
       await prepareListeners();
+      await PushNotifications.createChannel({
+        id: "avorerxml_messages",
+        name: "Сообщения",
+        description: "Новые сообщения AVORERXML",
+        importance: 5,
+        sound: "default",
+        vibration: true
+      });
       var permission = await PushNotifications.checkPermissions();
       if (permission.receive !== "granted") {
         permission = await PushNotifications.requestPermissions();
