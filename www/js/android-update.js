@@ -6,6 +6,7 @@
   var listeners = [];
   function notify() { listeners.slice().forEach(function (fn) { try { fn(); } catch (e) {} }); }
   function android() { return !!(api && /Android/i.test(navigator.userAgent || "")); }
+  if (!android()) return;
   function versionParts(v) { return String(v || "").replace(/^v/i, "").split(/[.+-]/).map(function (x) { var n = parseInt(x, 10); return isNaN(n) ? 0 : n; }); }
   function newer(a, b) {
     var x = versionParts(a), y = versionParts(b), i;
