@@ -51,7 +51,7 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
   ios:
-    name: iOS device build (unsigned)
+    name: iOS IPA (unsigned)
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
@@ -65,7 +65,14 @@ jobs:
         run: |
           cd ios/App
           xcodebuild -workspace App.xcworkspace -scheme App -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          mkdir -p ipa/Payload
+          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app ipa/Payload/App.app
+          cd ipa
+          /usr/bin/zip -qry ../AVORERXML-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: AVORERXML-iOS-Device-Unsigned
-          path: ios/App/build/Build/Products/Release-iphoneos/App.app
+          name: AVORERXML-iOS-IPA-Unsigned
+          path: AVORERXML-unsigned.ipa
