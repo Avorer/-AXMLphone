@@ -135,4 +135,35 @@ if ANDROID.is_dir():
     ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
     tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
+# Заставка при запуске: тёмный фон AXML и круглый логотип (как окно загрузки на компьютере), а не белый экран.
+if ANDROID.is_dir():
+    DARK = "#17212b"
+    logo = icon.copy()
+    mask = Image.new("L", (512, 512), 0)
+    ImageDraw.Draw(mask).ellipse((0, 0, 511, 511), fill=255)
+    logo.putalpha(mask)
+    save_png(logo, ANDROID / "res/drawable-nodpi/splash_logo.png")
+    (ANDROID / "res/drawable").mkdir(parents=True, exist_ok=True)
+    (ANDROID / "res/drawable/axml_splash.xml").write_text(
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<layer-list xmlns:android="http://schemas.android.com/apk/res/android">\n'
+        f'    <item><color android:color="{DARK}" /></item>\n'
+        '    <item android:gravity="center" android:width="112dp" android:height="112dp">\n'
+        '        <bitmap android:src="@drawable/splash_logo" android:gravity="fill" />\n'
+        '    </item>\n'
+        '</layer-list>\n', encoding="utf-8")
+    styles = ANDROID / "res/values/styles.xml"
+    if styles.is_file():
+        text = styles.read_text(encoding="utf-8")
+        if "axml_splash" not in text:
+            text = text.replace("@drawable/splash", "@drawable/axml_splash")
+            text = text.replace(
+                '<item name="android:background">@drawable/axml_splash</item>',
+                '<item name="android:background">@drawable/axml_splash</item>\n'
+                f'        <item name="windowSplashScreenBackground">{DARK}</item>\n'
+                '        <item name="windowSplashScreenAnimatedIcon">@drawable/splash_logo</item>')
+            if "windowSplashScreenBackground" not in text:
+                raise SystemExit("Could not patch the launch theme in styles.xml")
+            styles.write_text(text, encoding="utf-8")
+
 print("AXML native launcher icons, notification glyph and app display names generated.")

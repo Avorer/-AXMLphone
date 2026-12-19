@@ -55,7 +55,7 @@
     h += '<div class="upd-status' + (state.status === "error" ? " upd-err" : "") + '">' + esc(statusText()) + '</div>';
     if (state.message) h += '<div class="upd-status' + (state.messageError ? " upd-err" : "") + '">' + esc(state.message) + '</div>';
     if ((state.status === "available" || state.status === "downloading" || state.status === "ready") && state.notes) {
-      h += '<div class="upd-notes-title">Что нового</div><div class="upd-notes">' + esc(state.notes) + '</div>';
+      h += '<div class="upd-notes-title">Что нового</div><div class="upd-notes">' + esc(cleanNotes(state.notes)) + '</div>';
     }
     if (state.status === "downloading") {
       h += '<div class="upd-bar"><div class="upd-bar-fill" style="width:' + Math.max(0, Math.min(100, state.progress)) + '%"></div></div>';
@@ -121,11 +121,29 @@
     if (!asset || !goodApkUrl(asset.browser_download_url)) throw new Error("В релизе нет APK.");
     return { version: String(data.tag_name).replace(/^v/i, ""), code: 0, url: asset.browser_download_url, size: Number(asset.size) || 0, sha256: "", notes: String(data.body || "").slice(0, 2000) };
   }
+  // «Что нового» из заметок релиза GitHub: убираем служебную разметку («## What's Changed», «by @… in …», «Full Changelog»)
+  function cleanNotes(text) {
+    var lines = String(text || "").replace(/\r/g, "").split("\n"), out = [], i, line;
+    for (i = 0; i < lines.length; i++) {
+      line = lines[i].replace(/^\s+|\s+$/g, "");
+      if (/^\**Full Changelog\**\s*:/i.test(line) || /^#{1,6}\s*What'?s Changed\s*$/i.test(line) || /^#{1,6}\s*New Contributors\s*$/i.test(line)) continue;
+      line = line.replace(/^#{1,6}\s*/, "").replace(/^[*\-]\s+/, "\u2022 ").replace(/\s+by\s+@[\w-]+\s+in\s+https?:\/\/\S+/i, "");
+      line = line.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/`/g, "").replace(/\[([^\]]+)\]\(https?:\/\/[^)]+\)/g, "$1");
+      out.push(line);
+    }
+    return out.join("\n").replace(/\n{3,}/g, "\n\n").replace(/^\n+|\n+$/g, "");
+  }
   function fetchJson(url) {
     return api.fetchText({ url: url }).then(function (r) { return JSON.parse(r.text); });
   }
   function loadRelease() {
-    return fetchJson(META_URL).then(fromMeta).catch(function () {
+    // сведения об APK берём из update.json, а текст «Что нового» — из заметок самого релиза (их правят уже после сборки)
+    return fetchJson(META_URL).then(fromMeta).then(function (release) {
+      return fetchJson(API_URL).then(function (data) {
+        if (data && String(data.tag_name).replace(/^v/i, "") === release.version && data.body) release.notes = String(data.body);
+        return release;
+      }, function () { return release; });
+    }).catch(function () {
       return fetchJson(API_URL).then(fromApi);
     });
   }
