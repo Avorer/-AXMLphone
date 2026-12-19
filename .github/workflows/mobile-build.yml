@@ -1,4 +1,4 @@
-name: Сборка AVORERXML Mobile
+name: Сборка AXML Mobile
 
 on:
   workflow_dispatch:
@@ -36,6 +36,11 @@ jobs:
       - run: npm install
       - run: npm run mobile:bundle
       - run: npx cap add android
+      - name: Generate AXML Android icons and notification icon
+        run: |
+          python3 -m venv .venv-assets
+          .venv-assets/bin/pip install Pillow
+          .venv-assets/bin/python mobile/generate-native-icons.py
       - name: Add Firebase configuration
         run: cp google-services.json android/app/google-services.json
       - run: npx cap sync android
@@ -61,7 +66,7 @@ jobs:
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: AVORERXML-Android-APK
+          name: AXML-Android-APK
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
   ios:
@@ -75,6 +80,11 @@ jobs:
       - run: npm install
       - run: npm run mobile:bundle
       - run: npx cap add ios
+      - name: Generate AXML iOS app icon and display name
+        run: |
+          python3 -m venv .venv-assets
+          .venv-assets/bin/pip install Pillow
+          .venv-assets/bin/python mobile/generate-native-icons.py
       - name: Configure iOS AppDelegate for Firebase Messaging
         run: python3 mobile/patch-ios-appdelegate.py
       - name: Add Firebase iOS configuration
@@ -98,8 +108,8 @@ jobs:
           mkdir -p ipa/Payload
           cp -R ios/App/build/Build/Products/Release-iphoneos/App.app ipa/Payload/App.app
           cd ipa
-          /usr/bin/zip -qry ../AVORERXML-unsigned.ipa Payload
+          /usr/bin/zip -qry ../AXML-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: AVORERXML-iOS-IPA-Unsigned
-          path: AVORERXML-unsigned.ipa
+          name: AXML-iOS-IPA-Unsigned
+          path: AXML-unsigned.ipa

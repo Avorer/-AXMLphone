@@ -48,7 +48,7 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
     try {
       await FirebaseMessaging.createChannel({
         id: "avorerxml_messages", name: "Сообщения",
-        description: "Новые сообщения AVORERXML", importance: 5,
+        description: "Новые сообщения AXML", importance: 5,
         sound: "default", vibration: true
       });
     } catch (e) {}
@@ -108,7 +108,7 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
       } catch (e) { return { status: "unsupported", reason: "no-push" }; }
     },
     enable: async function () {
-      if (!platform()) throw new Error("Нативные уведомления доступны только в приложении AVORERXML.");
+      if (!platform()) throw new Error("Нативные уведомления доступны только в приложении AXML.");
       if (registering) throw new Error("Подождите, выполняется регистрация уведомлений.");
       registering = true;
       try {
