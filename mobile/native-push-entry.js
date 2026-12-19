@@ -1,4 +1,5 @@
 import { FirebaseMessaging } from "@capacitor-firebase/messaging";
+import { LocalNotifications } from "@capacitor/local-notifications";
 
 (function () {
   "use strict";
@@ -38,13 +39,33 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
     var data = event && event.notification && event.notification.data;
     if (data && data.chatId !== undefined && typeof openChat === "function") openChat(data.chatId);
   }
+  // В открытом приложении Android сам пуш не показывает: выводим системное уведомление сами
+  // (сервер не шлёт пуш тому, кто смотрит этот чат, так что для открытого чата его не будет).
+  var shownCounter = 0;
+  async function showForeground(event) {
+    try {
+      var n = event && event.notification;
+      if (!n || !(n.title || n.body)) return;
+      var data = n.data || {};
+      shownCounter = (shownCounter + 1) % 100000;
+      await LocalNotifications.schedule({ notifications: [{
+        id: 1000 + shownCounter,
+        title: String(n.title || "AXML"), body: String(n.body || ""),
+        channelId: soundOn() ? "avorerxml_messages" : "avorerxml_messages_silent",
+        smallIcon: "ic_stat_axml",
+        extra: { chatId: data.chatId }
+      }] });
+    } catch (e) {}
+  }
   async function prepareListeners() {
     if (listenersReady) return;
     await FirebaseMessaging.addListener("tokenReceived", function (event) {
       if (enabledPreference() && event && event.token) sendToken(event.token).catch(function () {});
     });
-    await FirebaseMessaging.addListener("notificationReceived", function () {
-      // Уведомление всегда системное (и в фоне, и в открытом приложении): второго уведомления внутри приложения нет.
+    await FirebaseMessaging.addListener("notificationReceived", showForeground);
+    await LocalNotifications.addListener("localNotificationActionPerformed", function (event) {
+      var extra = event && event.notification && event.notification.extra;
+      if (extra && extra.chatId !== undefined && typeof openChat === "function") openChat(extra.chatId);
     });
     await FirebaseMessaging.addListener("notificationActionPerformed", routeNotification);
     listenersReady = true;
