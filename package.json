@@ -2,17 +2,15 @@
   "name": "avorerxml-mobile",
   "version": "1.0.8",
   "private": true,
-  "description": "AVORERXML mobile applications for Android and iOS",
+  "description": "AVORERXML Android application",
   "scripts": {
     "cap:sync": "cap sync",
     "android:open": "cap open android",
-    "ios:open": "cap open ios",
     "mobile:bundle": "esbuild mobile/native-push-entry.js --bundle --platform=browser --format=iife --target=es2017 --outfile=www/js/native-push.bundle.js"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.3",
     "@capacitor/core": "^7.4.3",
-    "@capacitor/ios": "^7.4.3",
     "@capacitor-firebase/messaging": "^7.5.0",
     "firebase": "^11.10.0"
   },
