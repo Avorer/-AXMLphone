@@ -24,7 +24,7 @@
   var el = function (id) { return document.getElementById(id); };
   window.AvorerStickers.init({ token: function () { return token; }, mediaPath: apiMediaPath });
   if (window.AvorerPush) window.AvorerPush.init({ request: request }); // Web Push: свой код в js/push.js, использует тот же request()
-  if (window.AvorerNativePush) window.AvorerNativePush.init({ request: request, openChat: onPushChat }); // Нативный FCM для Android/iOS
+  if (window.AvorerNativePush) window.AvorerNativePush.init({ request: request, openChat: function (id) { onPushChat(id); } }); // нативные уведомления Android (в веб-версии модуля нет)
   if (window.AvorerNotify) window.AvorerNotify.init({   // окно «Уведомления и звуки», звук и всплывающие уведомления: js/notify.js
     request: request, escapeHtml: escapeHtml, icon: icon, avatarAttr: avatarAttr,
     refreshAvatars: function (node) { try { avatars.refresh(node || el("modalContent")); } catch (e) {} },
@@ -807,8 +807,8 @@
     var d = new Date(m.time), time = "", media = !!(window.AvorerMedia && window.AvorerMedia.has(m));
     var role = currentChat && currentChat.type === "group" ? roleLabel(m.senderRole) : "";
     if (!isNaN(d.getTime())) time = pad(d.getHours()) + ":" + pad(d.getMinutes());
-    var stickerOnly = !!m.sticker && !m.text && !media && !m.forwardedFrom && !(m.replyTo && m.replyTo.id);   // стикер без пузыря, как в Telegram
-    return '<div id="msg-' + Number(m.id) + '" class="message' + (mine ? ' mine' : '') + (stickerOnly ? ' sticker-only' : '') + (media ? ' has-media' : '') + (media && !m.text ? ' media-only' : '') + (media && !(!mine && currentChat && currentChat.type === "group" || mine && role) && !m.forwardedFrom ? ' media-flush' : '') + '" data-id="' + Number(m.id) + '">' +
+    var stickerOnly = !!m.sticker && !m.text && !media && !m.forwardedFrom;   // стикер без пузыря, как в Telegram (ответ на него — плашка с цитатой над стикером)
+    return '<div id="msg-' + Number(m.id) + '" class="message' + (mine ? ' mine' : '') + (stickerOnly ? ' sticker-only' : '') + (stickerOnly && m.replyTo && m.replyTo.id ? ' sticker-reply' : '') + (media ? ' has-media' : '') + (media && !m.text ? ' media-only' : '') + (media && !(!mine && currentChat && currentChat.type === "group" || mine && role) && !m.forwardedFrom ? ' media-flush' : '') + '" data-id="' + Number(m.id) + '">' +
       (!mine && currentChat && currentChat.type === "group" || mine && role ? '<div class="message-author" style="color:' + groupAuthorColor(m) + '">' + escapeHtml(m.from) + (role ? roleBadgeHtml(m.senderRole) : '') + '</div>': '') +
       forwardedHtml(m) + replyHtml(m) + (media ? window.AvorerMedia.html(m) : '') +
       (m.sticker ? '<div class="message-sticker">' + window.AvorerStickers.html(m.sticker, escapeHtml) + '</div>' : '') +
@@ -1023,26 +1023,41 @@
     });
   }
   // Аватарка для системного уведомления: уже загруженная картинка (группы или собеседника) сжимается до 96×96 и уходит как data-URL
-  function notifyAvatar(item, from, done) {
-    var url = "", finished = false, image, timer;
-    function finish(value) { if (finished) return; finished = true; window.clearTimeout(timer); done(value || ""); }
+  function notifyAvatarUrl(item, from) {
     try {
-      if (item && item.type === "group") { var entry = groupAvatars[String(item.chatId)]; url = entry && entry.path === item.avatarUrl ? entry.url : ""; }
-      else if (window.AvorerAvatars && window.AvorerAvatars.url) url = window.AvorerAvatars.url(from);
-    } catch (e) { url = ""; }
-    if (!url) { finish(""); return; }
-    timer = window.setTimeout(function () { finish(""); }, 1500);
-    image = new Image();
-    image.onload = function () {
-      try {
-        var canvas = document.createElement("canvas"), side = Math.min(image.width, image.height), ctx = canvas.getContext("2d");
-        canvas.width = canvas.height = 96;
-        ctx.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 96, 96);
-        finish(canvas.toDataURL("image/jpeg", 0.82));
-      } catch (e) { finish(""); }
-    };
-    image.onerror = function () { finish(""); };
-    image.src = url;
+      if (item && item.type === "group") { var entry = groupAvatars[String(item.chatId)]; return entry && entry.path === item.avatarUrl ? entry.url : ""; }
+      if (window.AvorerAvatars && window.AvorerAvatars.url) return window.AvorerAvatars.url(from);
+    } catch (e) {}
+    return "";
+  }
+  function notifyAvatar(item, from, done) {
+    var url = notifyAvatarUrl(item, from), finished = false, timer, poll = 0, image;
+    function finish(value) { if (finished) return; finished = true; window.clearTimeout(timer); window.clearInterval(poll); done(value || ""); }
+    function render(src) {
+      image = new Image();
+      image.onload = function () {
+        try {
+          var canvas = document.createElement("canvas"), side = Math.min(image.width, image.height), ctx = canvas.getContext("2d");
+          canvas.width = canvas.height = 96;
+          ctx.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 96, 96);
+          finish(canvas.toDataURL("image/jpeg", 0.82));
+        } catch (e) { finish(""); }
+      };
+      image.onerror = function () { finish(""); };
+      image.src = src;
+    }
+    timer = window.setTimeout(function () { finish(""); }, 2500);
+    if (url) { render(url); return; }
+    // аватарка в списке ещё не показывалась (окно свёрнуто в трей): запрашиваем сами и ждём недолго
+    try {
+      if (item && item.type === "group") { if (item.avatarUrl) loadGroupAvatar(item.chatId, item.avatarUrl); else { finish(""); return; } }
+      else if (window.AvorerAvatars && window.AvorerAvatars.ensure) window.AvorerAvatars.ensure(from);
+      else { finish(""); return; }
+    } catch (e) { finish(""); return; }
+    poll = window.setInterval(function () {
+      var found = notifyAvatarUrl(item, from);
+      if (found) { window.clearInterval(poll); render(found); }
+    }, 120);
   }
   // Новое сообщение: звук, уведомление внутри приложения или (в приложении для компьютера) системное — по настройкам уведомлений аккаунта
   function notifyDesktopMessage(data) {
@@ -1056,7 +1071,8 @@
     if (result === "desktop" && window.AvorerPush) {
       // чат уже открыт, но окно скрыто или не в фокусе — системное уведомление всё равно нужно, поэтому здесь чат не исключаем
       var payload = window.AvorerNotify.desktopPayload(data, item);
-      if (payload.sender || payload.chatName) {
+      if (payload.ai) window.AvorerPush.notifyDesktop(payload);
+      else if (payload.sender || payload.chatName) {
         notifyAvatar(item, message.from, function (avatar) { if (avatar) payload.avatar = avatar; window.AvorerPush.notifyDesktop(payload); });
       } else window.AvorerPush.notifyDesktop(payload);
     }
@@ -3058,7 +3074,7 @@
   }
 
   /* ---------- темы и аккаунт ---------- */
-  var THEME_NAMES = [["light", "Светлая"], ["dark", "Тёмная"], ["green", "Green"], ["amber", "Amber"], ["white", "White"], ["synth", "Synth"]];
+  var THEME_NAMES = [["light", "Светлая"], ["dark", "Тёмная"], ["green", "Green"], ["amber", "Amber"], ["white", "White"], ["synth", "Synth"], ["newyear", "Новый год"]];
   function currentTheme() {
     var c = document.body.className;
     return c === "" ? "light" : c === "dark" ? "dark" : c.replace(/^dark theme-/, "");
@@ -3543,7 +3559,7 @@
     refreshLists(); refreshMenu();
   }
 
-  var THEMES = ["light", "dark", "green", "amber", "white", "synth"];
+  var THEMES = ["light", "dark", "green", "amber", "white", "synth", "newyear"];
   function applyTheme(name) {
     var options = document.getElementsByClassName("theme-option"), i, on;
     if (THEMES.indexOf(name) < 0) name = "light";

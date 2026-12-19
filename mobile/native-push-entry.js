@@ -21,11 +21,18 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
       else window.localStorage.removeItem(enabledKey);
     } catch (e) {}
   }
+  // тумблер «Звук» в настройках уведомлений AXML (js/notify.js хранит его в avorerxml-notify-local)
+  function soundOn() {
+    try {
+      var raw = window.localStorage.getItem("avorerxml-notify-local"), data = raw ? JSON.parse(raw) : null;
+      return !(data && data.sound === false);
+    } catch (e) { return true; }
+  }
   function sendToken(value) {
     if (!value || typeof value !== "string" || value.length > 4096) return Promise.resolve();
     activeToken = value;
     if (typeof request !== "function") return Promise.resolve();
-    return request("fcmSubscribe", { token: value, platform: platform() });
+    return request("fcmSubscribe", { token: value, platform: platform(), silent: !soundOn() });
   }
   function routeNotification(event) {
     var data = event && event.notification && event.notification.data;
@@ -37,8 +44,7 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
       if (enabledPreference() && event && event.token) sendToken(event.token).catch(function () {});
     });
     await FirebaseMessaging.addListener("notificationReceived", function () {
-      // В активном приложении уведомление показывает интерфейс AVORERXML.
-      // В фоне системное уведомление отображает ОС из notification payload.
+      // Уведомление всегда системное (и в фоне, и в открытом приложении): второго уведомления внутри приложения нет.
     });
     await FirebaseMessaging.addListener("notificationActionPerformed", routeNotification);
     listenersReady = true;
@@ -50,6 +56,12 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
         id: "avorerxml_messages", name: "Сообщения",
         description: "Новые сообщения AXML", importance: 5,
         sound: "default", vibration: true
+      });
+      // без звука: сервер шлёт сюда пуши устройства, у которого выключен тумблер «Звук»
+      await FirebaseMessaging.createChannel({
+        id: "avorerxml_messages_silent", name: "Сообщения без звука",
+        description: "Новые сообщения AXML без звука", importance: 2,
+        vibration: false
       });
     } catch (e) {}
   }
@@ -72,6 +84,7 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
     registering = true;
     try {
       await prepareListeners();
+      await ensureChannel();
       var permission = await FirebaseMessaging.checkPermissions();
       if (permission.receive === "granted") {
         var result = await FirebaseMessaging.getToken();
@@ -124,6 +137,15 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
       setEnabled(false);
       if (previous && typeof request === "function") await request("fcmUnsubscribe", { token: previous });
       await FirebaseMessaging.deleteToken();
+    },
+    // тумблер «Звук» изменён: сообщаем серверу, какой канал выбирать для пушей этого устройства
+    syncSound: async function () {
+      if (!platform() || !enabledPreference()) return;
+      try {
+        var token = activeToken;
+        if (!token) { var result = await FirebaseMessaging.getToken(); token = result && result.token; }
+        if (token) await sendToken(token);
+      } catch (e) {}
     },
     onLogin: onLogin,
     onLogout: onLogout
