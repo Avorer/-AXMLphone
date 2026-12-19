@@ -6,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'www/**'
+      - 'mobile/**'
       - 'package.json'
       - 'capacitor.config.json'
       - '.github/workflows/mobile-build.yml'
