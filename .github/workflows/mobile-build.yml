@@ -3,7 +3,7 @@ name: Сборка AXML Mobile
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, 'fix/native-push-android-ios']
     paths:
       - 'www/**'
       - 'mobile/**'
