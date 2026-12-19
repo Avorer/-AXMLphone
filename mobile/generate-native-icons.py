@@ -100,28 +100,27 @@ if ANDROID.is_dir():
         '    <monochrome android:drawable="@drawable/ic_stat_axml" />\n'
         '</adaptive-icon>\n', encoding="utf-8")
 
-    # Android status-bar notification glyph: white X only, transparent canvas.
-    mask = Image.new("L", (512, 512), 0)
+    # Android requires a monochrome small notification icon. Reproduce the
+    # complete app mark as a white circular badge with the X cut out, rather
+    # than showing only a standalone X glyph.
+    alpha = Image.new("L", (512, 512), 0)
+    alpha_px = alpha.load()
     source_px = icon.load()
-    mask_px = mask.load()
     for y in range(512):
         for x in range(512):
-            if math.hypot(x - cx, y - cy) <= radius + 1:
-                r, g, b, a = source_px[x, y]
-                if r < 130 and g > 75 and b > 130 and b > g:
-                    mask_px[x, y] = 255
-    bbox = mask.getbbox()
+            r, g, b, a = source_px[x, y]
+            if a > 0 and r > 235 and g > 235 and b > 235:
+                alpha_px[x, y] = 255
+    bbox = alpha.getbbox()
     if not bbox:
-        raise SystemExit("Could not extract the blue X from the canonical icon")
-    glyph = mask.crop(bbox)
-    glyph.thumbnail((72, 72), Image.Resampling.LANCZOS)
-    stat = Image.new("RGBA", (96, 96), (0, 0, 0, 0))
-    stat.putalpha(Image.new("L", (96, 96), 0))
-    alpha = Image.new("L", (96, 96), 0)
-    alpha.paste(glyph, ((96 - glyph.width)//2, (96 - glyph.height)//2))
-    white = Image.new("RGBA", (96, 96), (255, 255, 255, 0))
-    white.putalpha(alpha)
-    save_png(white, ANDROID / "res/drawable-nodpi/ic_stat_axml.png")
+        raise SystemExit("Could not extract the white circular badge from the canonical icon")
+    badge = alpha.crop(bbox)
+    badge.thumbnail((72, 72), Image.Resampling.LANCZOS)
+    stat = Image.new("RGBA", (96, 96), (255, 255, 255, 0))
+    stat_alpha = Image.new("L", (96, 96), 0)
+    stat_alpha.paste(badge, ((96 - badge.width)//2, (96 - badge.height)//2))
+    stat.putalpha(stat_alpha)
+    save_png(stat, ANDROID / "res/drawable-nodpi/ic_stat_axml.png")
 
     # Firebase uses this resource for notification payloads while the app is closed.
     manifest = ANDROID / "AndroidManifest.xml"
