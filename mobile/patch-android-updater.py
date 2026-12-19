@@ -50,6 +50,7 @@ plugin = main.parent / "ApkUpdaterPlugin.java"
 plugin.write_text(r'''package __PACKAGE__;
 
 import android.content.Intent;
+import android.content.ClipData;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -168,7 +169,8 @@ public class ApkUpdaterPlugin extends Plugin {
             // Не закрываем MainActivity сразу после startActivity: оставляем задачу AXML
             // живой, пока пользователь подтверждает установку или возвращается назад.
             Intent intent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
-            intent.setData(uri);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.setClipData(ClipData.newRawUri("APK", uri));
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             intent.putExtra(Intent.EXTRA_RETURN_RESULT, true);
             getActivity().startActivity(intent);
