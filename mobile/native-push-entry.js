@@ -22,13 +22,8 @@ import { LocalNotifications } from "@capacitor/local-notifications";
       else window.localStorage.removeItem(enabledKey);
     } catch (e) {}
   }
-  // тумблер «Звук» в настройках уведомлений AXML (js/notify.js хранит его в avorerxml-notify-local)
-  function soundOn() {
-    try {
-      var raw = window.localStorage.getItem("avorerxml-notify-local"), data = raw ? JSON.parse(raw) : null;
-      return !(data && data.sound === false);
-    } catch (e) { return true; }
-  }
+  // Звуком системных уведомлений управляет сама Android (настройки канала «Сообщения»), тумблера в приложении нет
+  function soundOn() { return true; }
   function sendToken(value) {
     if (!value || typeof value !== "string" || value.length > 4096) return Promise.resolve();
     activeToken = value;
