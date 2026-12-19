@@ -1,6 +1,6 @@
 {
   "name": "avorerxml-mobile",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "private": true,
   "description": "AVORERXML Android application",
   "scripts": {
@@ -9,10 +9,10 @@
     "mobile:bundle": "esbuild mobile/native-push-entry.js --bundle --platform=browser --format=iife --target=es2017 --outfile=www/js/native-push.bundle.js"
   },
   "dependencies": {
+    "@capacitor-firebase/messaging": "^7.5.0",
     "@capacitor/android": "^7.4.3",
     "@capacitor/core": "^7.4.3",
     "@capacitor/local-notifications": "^7.0.0",
-    "@capacitor-firebase/messaging": "^7.5.0",
     "firebase": "^11.10.0"
   },
   "devDependencies": {
