@@ -25,7 +25,7 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
     if (!value || typeof value !== "string" || value.length > 4096) return Promise.resolve();
     activeToken = value;
     if (typeof request !== "function") return Promise.resolve();
-    return request("fcmSubscribe", { token: value, platform: platform() }).catch(function () {});
+    return request("fcmSubscribe", { token: value, platform: platform() });
   }
   function routeNotification(event) {
     var data = event && event.notification && event.notification.data;
@@ -34,7 +34,7 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
   async function prepareListeners() {
     if (listenersReady) return;
     await FirebaseMessaging.addListener("tokenReceived", function (event) {
-      if (enabledPreference() && event && event.token) sendToken(event.token);
+      if (enabledPreference() && event && event.token) sendToken(event.token).catch(function () {});
     });
     await FirebaseMessaging.addListener("notificationReceived", function () {
       // В активном приложении уведомление показывает интерфейс AVORERXML.
