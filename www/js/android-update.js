@@ -84,7 +84,7 @@
     if (!openModalFn) return;
     openModalFn('<h3>Обновление</h3><div id="updRoot"></div>');
     paint();
-    if (state.status === "idle" || state.status === "none" || state.status === "error") check();
+    if (!state.initialized || state.status === "error") check();
     else paint();
   }
   function showAutomaticPrompt() {
@@ -110,7 +110,10 @@
         headers: { Accept: "application/vnd.github+json" }, cache: "no-store"
       }).then(function (r) {
         if (r.status === 404) return null;
-        if (!r.ok) throw new Error("GitHub: HTTP " + r.status);
+        if (r.status === 403) {
+          throw new Error("GitHub временно ограничил запросы (HTTP 403). Подождите немного и попробуйте снова.");
+        }
+        if (!r.ok) throw new Error("Не удалось проверить GitHub (HTTP " + r.status + ").");
         return r.json();
       })
     ]).then(function (items) {
