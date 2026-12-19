@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "62112945674",
+    "project_id": "axmlmobile",
+    "storage_bucket": "axmlmobile.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:62112945674:android:f7811a8dc7602fb54cf1f3",
+        "android_client_info": {
+          "package_name": "ru.avorerxml.mobile"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBu4PbeBqBv3DjwYBkSVrTQjHK9l8WFMJc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
