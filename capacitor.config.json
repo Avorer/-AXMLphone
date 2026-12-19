@@ -4,11 +4,7 @@
   "webDir": "www",
   "server": {
     "hostname": "xm.avorerxml.ru",
-    "androidScheme": "https",
-    "iosScheme": "https"
-  },
-  "ios": {
-    "contentInset": "automatic"
+    "androidScheme": "https"
   },
   "plugins": {
     "FirebaseMessaging": {
