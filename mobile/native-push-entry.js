@@ -82,6 +82,7 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
     } finally { registering = false; }
   }
   function onLogout() {
+    if (!platform()) return Promise.resolve();
     var previous = activeToken;
     activeToken = "";
     var unsubscribe = previous && typeof request === "function"
