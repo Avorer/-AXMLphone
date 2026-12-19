@@ -109,12 +109,26 @@
       fetch("https://api.github.com/repos/Avorer/-AXMLphone/releases/latest", {
         headers: { Accept: "application/vnd.github+json" }, cache: "no-store"
       }).then(function (r) {
+        if (r.status === 404) return null;
         if (!r.ok) throw new Error("GitHub: HTTP " + r.status);
         return r.json();
       })
     ]).then(function (items) {
       var info = items[0], release = items[1], asset = null, i;
       state.current = String(info.versionName || "—");
+      if (!release) {
+        state.release = null;
+        state.newer = false;
+        state.version = "";
+        state.notes = "";
+        state.status = "none";
+        state.message = "Пока нет опубликованных обновлений. Когда выйдет новая версия AXML, она появится здесь.";
+        state.initialized = true;
+        state.error = "";
+        state.checking = false;
+        notify();
+        return null;
+      }
       for (i = 0; i < (release.assets || []).length; i++) {
         if (/\.apk$/i.test(release.assets[i].name || "")) { asset = release.assets[i]; break; }
       }
