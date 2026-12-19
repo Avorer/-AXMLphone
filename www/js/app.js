@@ -149,7 +149,7 @@
     clearGroupAvatars();
     document.documentElement.className = document.documentElement.className.replace(/\s*\bhas-token\b/g, "");
     avatars.reset();
-    if (window.AvorerPush) { try { window.AvorerPush.reset(); } catch (e) {} }
+    if (window.AvorerPush) { try { window.AvorerPush.reset(); } catch (e) {} }\n    if (window.AvorerNativePush) { try { window.AvorerNativePush.onLogout(); } catch (e) {} }
     if (window.AvorerNotify) { try { window.AvorerNotify.reset(); } catch (e) {} }
     authChallenge = null; stopResend(); showAuthForm("loginForm"); accountInfo = null;
     forgetLinks(); joining = false;
