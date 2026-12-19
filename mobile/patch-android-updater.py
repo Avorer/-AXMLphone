@@ -164,12 +164,15 @@ public class ApkUpdaterPlugin extends Plugin {
             File apk = new File(new File(getContext().getCacheDir(), "updates"), fileName);
             if (!apk.isFile() || apk.length() == 0) throw new Exception("Файл APK не найден");
             Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".apkprovider", apk);
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(uri, "application/vnd.android.package-archive");
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            // ACTION_INSTALL_PACKAGE открывает системный установщик и на Android 7.x.
+            // Не закрываем MainActivity сразу после startActivity: оставляем задачу AXML
+            // живой, пока пользователь подтверждает установку или возвращается назад.
+            Intent intent = new Intent(Intent.ACTION_INSTALL_PACKAGE);
+            intent.setData(uri);
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            intent.putExtra(Intent.EXTRA_RETURN_RESULT, true);
             getActivity().startActivity(intent);
             call.resolve();
-            getActivity().finish();
         } catch (Exception e) { call.reject("Не удалось открыть установщик Android", e); }
     }
 }
