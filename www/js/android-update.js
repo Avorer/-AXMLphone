@@ -3,7 +3,7 @@
   "use strict";
   var api = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ApkUpdater;
   var state = { release: null, newer: false, initialized: false, checking: false, downloaded: false, fileName: "axml-update.apk", progress: 0 };
-  var listeners = [];
+  var listeners = [], openModalFn = null, prompted = false;
   function notify() { listeners.slice().forEach(function (fn) { try { fn(); } catch (e) {} }); }
   function android() { return !!(api && /Android/i.test(navigator.userAgent || "")); }
   if (!android()) return;
@@ -29,8 +29,16 @@
       }
       state.release = asset ? { name: release.name || release.tag_name, version: String(release.tag_name || "").replace(/^v/i, ""), url: asset.browser_download_url, size: asset.size } : null;
       state.newer = !!(state.release && newer(state.release.version, info.versionName));
+      state.error = "";
       state.initialized = true;
       notify();
+      if (state.newer && !prompted && openModalFn) {
+        prompted = true;
+        openModalFn('<h3>Доступно обновление AXML</h3><p>Вышла новая версия <b>' + escapeText(state.release.version) + '</b>.</p><p class="account-hint">Можно скачать её прямо в приложении и установить через Android.</p><button id="axmlPromptOpen" class="primary-button full" type="button">Посмотреть обновление</button><button id="axmlPromptLater" class="plain-button" type="button">Позже</button>');
+        var openButton = document.getElementById("axmlPromptOpen"), laterButton = document.getElementById("axmlPromptLater");
+        if (openButton) openButton.onclick = function () { open(); };
+        if (laterButton) laterButton.onclick = function () { var close = document.getElementById("modalClose"); if (close) close.click(); };
+      }
       return state.release;
     }).catch(function (e) { state.error = e.message || "Не удалось проверить обновления"; notify(); return null; })
       .then(function (r) { state.checking = false; return r; });
@@ -82,7 +90,7 @@
   function escapeText(s) { return String(s || "").replace(/[&<>"]/g, function (c) { return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]; }); }
   window.AvorerUpdate = {
     hasNew: hasNew,
-    init: function (opts) { if (opts && opts.onChange) listeners.push(opts.onChange); if (android()) check(); },
+    init: function (opts) { if (opts && opts.onChange) listeners.push(opts.onChange); if (opts && opts.openModal) openModalFn = opts.openModal; if (android()) check(); },
     open: open,
     check: check
   };
