@@ -10,6 +10,7 @@ on:
       - 'mobile/**'
       - 'google-services.json'
       - 'package.json'
+      - 'update.json'
       - 'capacitor.config.json'
       - '.github/workflows/mobile-build.yml'
   pull_request:
