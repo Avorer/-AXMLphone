@@ -12,7 +12,8 @@ import { PushNotifications } from "@capacitor/push-notifications";
   function nativePlatform() {
     try {
       return !!(window.Capacitor && window.Capacitor.isNativePlatform &&
-        window.Capacitor.isNativePlatform());
+        window.Capacitor.isNativePlatform() && window.Capacitor.getPlatform &&
+        window.Capacitor.getPlatform() === "android");
     } catch (e) {
       return false;
     }
