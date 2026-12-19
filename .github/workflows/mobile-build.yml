@@ -1,19 +1,31 @@
-name: Сборка AVORERXML Mobile
+name: Сборка AXML Mobile
 
 on:
   workflow_dispatch:
   push:
+    branches: [main, 'fix/native-push-android-ios', 'feat/android-auto-updates']
+    tags: ['v*']
+    paths:
+      - 'www/**'
+      - 'mobile/**'
+      - 'google-services.json'
+      - 'package.json'
+      - 'update.json'
+      - 'capacitor.config.json'
+      - '.github/workflows/mobile-build.yml'
+  pull_request:
     branches: [main]
     paths:
       - 'www/**'
       - 'mobile/**'
       - 'google-services.json'
       - 'package.json'
+      - 'update.json'
       - 'capacitor.config.json'
       - '.github/workflows/mobile-build.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   android:
@@ -27,9 +39,34 @@ jobs:
       - run: npm install
       - run: npm run mobile:bundle
       - run: npx cap add android
+      - name: Generate AXML Android icons and notification icon
+        run: |
+          python3 -m venv .venv-assets
+          .venv-assets/bin/pip install Pillow
+          .venv-assets/bin/python mobile/generate-native-icons.py
       - name: Add Firebase configuration
         run: cp google-services.json android/app/google-services.json
       - run: npx cap sync android
+      - name: Compute Android version
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            name="${GITHUB_REF_NAME#v}"
+            IFS=. read -r a b c <<< "${name%%[-+]*}"
+            code=$((10#${a:-0} * 10000 + 10#${b:-0} * 100 + 10#${c:-0}))
+          else
+            name="1.0.1"
+            code="$GITHUB_RUN_NUMBER"
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+      - name: Add native Android APK updater
+        env:
+          ANDROID_VERSION_CODE: ${{ steps.ver.outputs.code }}
+          ANDROID_VERSION_NAME: ${{ steps.ver.outputs.name }}
+        run: python3 mobile/patch-android-updater.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -44,16 +81,58 @@ jobs:
             find "$ANDROID_HOME" -maxdepth 4 -type f -name sdkmanager -print || true
             exit 1
           fi
-          echo "Using SDK manager: $SDKMANAGER"
           yes | "$SDKMANAGER" --licenses || true
           "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
-      - name: Build debug APK
+      - name: Build debug APK (branch and pull request)
+        if: "!startsWith(github.ref, 'refs/tags/')"
         run: cd android && chmod +x gradlew && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
+        if: "!startsWith(github.ref, 'refs/tags/')"
         with:
-          name: AVORERXML-Android-APK
+          name: AXML-Android-APK-Debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Decode permanent release signing key
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          test -n "$ANDROID_KEYSTORE_BASE64" || (echo "ANDROID_KEYSTORE_BASE64 secret is missing" && exit 1)
+          mkdir -p "$RUNNER_TEMP/axml-signing"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/axml-signing/axml-release.jks"
+      - name: Build signed release APK
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          STORE_FILE: ${{ runner.temp }}/axml-signing/axml-release.jks
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleRelease \
+            -Pandroid.injected.signing.store.file="$STORE_FILE" \
+            -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+      - name: Create update.json for this release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-meta
+          python3 mobile/make-update-json.py android/app/build/outputs/apk/release/app-release.apk "$GITHUB_REF_NAME" "${{ steps.ver.outputs.code }}" "$(git log -1 --pretty=%s)" > release-meta/update.json
+          cat release-meta/update.json
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: AXML ${{ github.ref_name }}
+          generate_release_notes: true
+          files: |
+            android/app/build/outputs/apk/release/app-release.apk
+            release-meta/update.json
 
   ios:
     name: iOS IPA (unsigned)
@@ -66,6 +145,23 @@ jobs:
       - run: npm install
       - run: npm run mobile:bundle
       - run: npx cap add ios
+      - name: Generate AXML iOS app icon and display name
+        run: |
+          python3 -m venv .venv-assets
+          .venv-assets/bin/pip install Pillow
+          .venv-assets/bin/python mobile/generate-native-icons.py
+      - name: Configure iOS AppDelegate for Firebase Messaging
+        run: python3 mobile/patch-ios-appdelegate.py
+      - name: Add Firebase iOS configuration
+        env:
+          FIREBASE_IOS_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$FIREBASE_IOS_PLIST_BASE64" ]; then
+            echo "GoogleService-Info.plist secret is not configured; iOS push will not be available in this build."
+          else
+            echo "$FIREBASE_IOS_PLIST_BASE64" | base64 --decode > ios/App/App/GoogleService-Info.plist
+          fi
       - run: npx cap sync ios
       - name: Build for iPhone device
         run: |
@@ -77,8 +173,8 @@ jobs:
           mkdir -p ipa/Payload
           cp -R ios/App/build/Build/Products/Release-iphoneos/App.app ipa/Payload/App.app
           cd ipa
-          /usr/bin/zip -qry ../AVORERXML-unsigned.ipa Payload
+          /usr/bin/zip -qry ../AXML-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
-          name: AVORERXML-iOS-IPA-Unsigned
-          path: AVORERXML-unsigned.ipa
+          name: AXML-iOS-IPA-Unsigned
+          path: AXML-unsigned.ipa
