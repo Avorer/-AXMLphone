@@ -1,21 +1,26 @@
-/* Обновление AVORERXML для Android. Интерфейс повторяет AXML Desktop; установка выполняется системным установщиком Android. */
+/* Обновление AXML для Android: сведения берём из релиза GitHub (update.json), APK ставится через PackageInstaller. */
 (function () {
   "use strict";
   var api = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ApkUpdater;
+  if (!api || !/Android/i.test(navigator.userAgent || "")) return;
+
+  var REPO = "Avorer/AXMLPhone";
+  var META_URL = "https://github.com/" + REPO + "/releases/latest/download/update.json";
+  var API_URL = "https://api.github.com/repos/" + REPO + "/releases/latest";
+  var PAGE_URL = "https://github.com/" + REPO + "/releases/latest";
   var state = {
-    status: "idle", current: "", version: "", notes: "", progress: 0,
-    error: "", message: "", fileName: "axml-update.apk", downloaded: false,
-    release: null, checking: false, initialized: false, progressListener: null
+    status: "idle", current: "", currentCode: 0, version: "", notes: "", progress: 0,
+    error: "", message: "", fileName: "axml-update.apk", release: null,
+    checking: false, initialized: false, newer: false
   };
-  var listeners = [], openModalFn = null, prompted = false, backFn = null;
-  function android() { return !!(api && /Android/i.test(navigator.userAgent || "")); }
-  if (!android()) return;
+  var listeners = [], openModalFn = null, prompted = false, backFn = null, progressHandle = null, statusHandle = null;
+
   function notify() {
     listeners.slice().forEach(function (fn) { try { fn(); } catch (e) {} });
     paint();
   }
   function el(id) { return document.getElementById(id); }
-  function escapeText(s) {
+  function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) {
       return ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c];
     });
@@ -25,7 +30,7 @@
       var n = parseInt(x, 10); return isNaN(n) ? 0 : n;
     });
   }
-  function newer(a, b) {
+  function newerName(a, b) {
     var x = versionParts(a), y = versionParts(b), i;
     for (i = 0; i < Math.max(x.length, y.length); i++) {
       if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
@@ -33,41 +38,38 @@
     return false;
   }
   function hasNew() {
-    return state.status === "available" || state.status === "downloading" ||
-      state.status === "ready" || state.status === "installing";
+    return state.status === "available" || state.status === "downloading" || state.status === "ready" || state.status === "installing";
   }
   function statusText() {
     if (state.status === "checking") return "Проверяем обновления…";
     if (state.status === "none") return "У вас последняя версия.";
     if (state.status === "available") return "Доступна новая версия " + state.version + ".";
-    if (state.status === "downloading") return "Скачиваем версию " + state.version + "…";
-    if (state.status === "ready") return "Версия " + state.version + " скачана и готова к установке.";
-    if (state.status === "installing") return "Запускаем системную установку…";
+    if (state.status === "downloading") return "Загружаем обновление " + state.version + "…";
+    if (state.status === "ready") return "Обновление " + state.version + " загружено. Нажмите «Установить», Android попросит подтвердить установку.";
+    if (state.status === "installing") return "Передаём обновление Android…";
     if (state.status === "error") return state.error || "Не удалось проверить обновления.";
     return "Нажмите «Проверить обновления».";
   }
-  function installHint() {
-    return "После нажатия AXML закроется и откроется системное окно Android для подтверждения установки.";
-  }
   function view() {
-    var h = '<div class="upd-line">Установлена версия <b>' + escapeText(state.current || "—") + '</b></div>';
-    h += '<div class="upd-status' + (state.status === "error" ? " upd-err" : "") + '">' + escapeText(state.message || statusText()) + '</div>';
+    var h = '<div class="upd-line">Установлена версия <b>' + esc(state.current || "—") + '</b></div>';
+    h += '<div class="upd-status' + (state.status === "error" ? " upd-err" : "") + '">' + esc(statusText()) + '</div>';
+    if (state.message) h += '<div class="upd-status' + (state.messageError ? " upd-err" : "") + '">' + esc(state.message) + '</div>';
     if ((state.status === "available" || state.status === "downloading" || state.status === "ready") && state.notes) {
-      h += '<div class="upd-notes-title">Что нового</div><div class="upd-notes">' + escapeText(state.notes) + '</div>';
+      h += '<div class="upd-notes-title">Что нового</div><div class="upd-notes">' + esc(state.notes) + '</div>';
     }
     if (state.status === "downloading") {
       h += '<div class="upd-bar"><div class="upd-bar-fill" style="width:' + Math.max(0, Math.min(100, state.progress)) + '%"></div></div>';
       h += '<div class="upd-pct">' + state.progress + '%</div>';
     }
-    if (state.status === "available") h += '<button id="updGo" class="primary-button full" type="button">Скачать и установить</button>';
-    if (state.status === "ready") {
-      h += '<div class="upd-hint">' + escapeText(installHint()) + '</div>';
-      h += '<button id="updInstall" class="primary-button full" type="button">Перезагрузить и установить</button>';
-    }
+    if (state.status === "available") h += '<button id="updGo" class="primary-button full" type="button">Обновить</button>';
+    if (state.status === "ready") h += '<button id="updInstall" class="primary-button full" type="button">Установить</button>';
     if (state.status === "none" || state.status === "error" || state.status === "idle") {
       h += '<button id="updCheck" class="primary-button full" type="button">Проверить обновления</button>';
     }
-    h += '<button id="updBack" class="outline-button full" type="button">Назад</button>';
+    if (state.status === "error" || state.messageError) {
+      h += '<a class="upd-hint" href="' + PAGE_URL + '" target="_blank" rel="noopener">Скачать APK вручную со страницы релизов</a>';
+    }
+    if (state.status !== "installing") h += '<button id="updBack" class="outline-button full" type="button">Назад</button>';
     return h;
   }
   function paint() {
@@ -85,116 +87,131 @@
     openModalFn('<h3>Обновление</h3><div id="updRoot"></div>');
     paint();
     if (!state.initialized || state.status === "error") check();
-    else paint();
+  }
+  function messengerVisible() {
+    var node = el("messenger");
+    return !!node && node.className.indexOf("hidden") < 0;
   }
   function showAutomaticPrompt() {
-    if (!state.newer || prompted || !openModalFn) return;
+    if (!state.newer || prompted || !openModalFn || !messengerVisible() || el("updRoot")) return;
     prompted = true;
-    openModalFn('<h3>Доступно обновление AXML</h3><p>Вышла новая версия <b>' +
-      escapeText(state.version) + '</b>.</p><p class="account-hint">Можно скачать её прямо в приложении и установить через Android.</p>' +
+    openModalFn('<h3>Доступно обновление AXML</h3><p>Вышла новая версия <b>' + esc(state.version) + '</b>.</p>' +
       '<button id="axmlPromptOpen" class="primary-button full" type="button">Посмотреть обновление</button>' +
-      '<button id="axmlPromptLater" class="plain-button full" type="button">Позже</button>');
+      '<button id="axmlPromptLater" class="outline-button full" type="button">Позже</button>');
     if (el("axmlPromptOpen")) el("axmlPromptOpen").onclick = function () { open(); };
-    if (el("axmlPromptLater")) el("axmlPromptLater").onclick = function () {
-      var close = el("modalClose"); if (close) close.click();
+    if (el("axmlPromptLater")) el("axmlPromptLater").onclick = function () { var close = el("modalClose"); if (close) close.click(); };
+  }
+
+  /* ---------- сведения о последнем релизе ---------- */
+  function goodApkUrl(url) {
+    return typeof url === "string" && /^https:\/\/github\.com\/Avorer\/[^\/]+\/releases\/download\/[^\/]+\/[^\/]+\.apk$/.test(url);
+  }
+  function fromMeta(data) {
+    if (!data || !data.version || !goodApkUrl(data.apk)) throw new Error("Файл update.json имеет неверный формат.");
+    return {
+      version: String(data.version).replace(/^v/i, ""), code: Number(data.versionCode) || 0, url: data.apk,
+      size: Number(data.size) || 0, sha256: /^[0-9a-f]{64}$/i.test(data.sha256 || "") ? String(data.sha256).toLowerCase() : "",
+      notes: String(data.notes || "")
     };
+  }
+  function fromApi(data) {
+    var i, asset = null;
+    if (!data || !data.tag_name || !data.assets) throw new Error("Ответ GitHub не распознан.");
+    for (i = 0; i < data.assets.length; i++) if (/\.apk$/i.test(data.assets[i].name)) { asset = data.assets[i]; break; }
+    if (!asset || !goodApkUrl(asset.browser_download_url)) throw new Error("В релизе нет APK.");
+    return { version: String(data.tag_name).replace(/^v/i, ""), code: 0, url: asset.browser_download_url, size: Number(asset.size) || 0, sha256: "", notes: String(data.body || "").slice(0, 2000) };
+  }
+  function fetchJson(url) {
+    return api.fetchText({ url: url }).then(function (r) { return JSON.parse(r.text); });
+  }
+  function loadRelease() {
+    return fetchJson(META_URL).then(fromMeta).catch(function () {
+      return fetchJson(API_URL).then(fromApi);
+    });
   }
   function check() {
     if (state.checking) return Promise.resolve(null);
-    state.checking = true;
-    state.status = "checking"; state.message = ""; state.error = "";
+    state.checking = true; state.status = "checking"; state.message = ""; state.error = "";
     paint();
-    return Promise.all([
-      api.getAppInfo(),
-      fetch("https://raw.githubusercontent.com/Avorer/-AXMLphone/feat/android-auto-updates/update.json", {
-        headers: { Accept: "application/json" }, cache: "no-store"
-      }).then(function (r) {
-        if (!r.ok) throw new Error("Не удалось получить сведения об обновлении (HTTP " + r.status + ").");
-        return r.json();
-      }).then(function (data) {
-        if (!data || !data.version || !data.apk ||
-            !/^https:\/\/github\.com\/Avorer\/-AXMLphone\/releases\/download\//.test(data.apk)) {
-          throw new Error("Файл сведений об обновлении имеет неверный формат.");
-        }
-        return data;
-      })
-    ]).then(function (items) {
+    return Promise.all([api.getAppInfo(), loadRelease()]).then(function (items) {
       var info = items[0], release = items[1];
-      state.current = String(info.versionName || "—");
-      state.release = {
-        name: release.name || ("AVORERXML Mobile v" + release.version),
-        version: String(release.version),
-        url: release.apk,
-        size: Number(release.size) || 0,
-        notes: release.notes || ""
-      };
-      state.newer = !!(state.release && newer(state.release.version, state.current));
-      state.version = state.release ? state.release.version : "";
-      state.notes = state.release ? state.release.notes : "";
+      state.current = String(info.versionName || "—").replace(/^v/i, "");
+      state.currentCode = Number(info.versionCode) || 0;
+      state.release = release;
+      state.newer = release.code > 0 && state.currentCode > 0 ? release.code > state.currentCode : newerName(release.version, state.current);
+      state.version = release.version; state.notes = release.notes;
       state.status = state.newer ? "available" : "none";
-      state.initialized = true;
-      state.error = "";
-      state.checking = false;
+      state.initialized = true; state.checking = false;
       notify();
       showAutomaticPrompt();
-      return state.release;
     }).catch(function (e) {
       state.checking = false; state.initialized = true;
-      state.status = "error"; state.error = e.message || "Не удалось проверить обновления.";
-      notify(); return null;
+      state.status = "error"; state.error = (e && e.message) || "Не удалось проверить обновления.";
+      notify();
     });
   }
+
+  /* ---------- загрузка и установка ---------- */
   function download() {
     if (!state.release || state.status === "downloading") return;
-    state.status = "downloading"; state.progress = 0; state.message = "";
-    paint();
-    var listen = api.addListener("downloadProgress", function (p) {
-      state.progress = Math.max(0, Math.min(100, Number(p.percent) || 0));
-      paint();
-    });
-    Promise.resolve(listen).then(function (listener) {
-      state.progressListener = listener;
-      return api.download({ url: state.release.url });
-    }).then(function (result) {
-      if (state.progressListener && state.progressListener.remove) state.progressListener.remove();
-      state.progressListener = null;
+    state.status = "downloading"; state.progress = 0; state.message = ""; state.messageError = false;
+    paint(); notify();
+    api.download({ url: state.release.url, size: state.release.size, sha256: state.release.sha256 }).then(function (result) {
       state.fileName = result.fileName || "axml-update.apk";
-      state.downloaded = true; state.status = "ready"; state.progress = 100;
-      state.message = ""; paint(); notify();
+      state.status = "ready"; state.progress = 100;
+      notify();
     }).catch(function (e) {
-      if (state.progressListener && state.progressListener.remove) state.progressListener.remove();
-      state.progressListener = null;
-      state.status = "error"; state.error = e.message || "Не удалось скачать обновление.";
-      paint(); notify();
+      state.status = "error"; state.error = (e && e.message) || "Не удалось скачать обновление.";
+      notify();
     });
   }
   function install() {
-    state.status = "installing"; state.message = ""; paint();
+    state.message = ""; state.messageError = false;
     api.canInstall().then(function (r) {
       if (!r.allowed) {
         return api.requestInstallPermission().then(function () {
-          state.status = "ready";
-          state.message = "Разрешите установку AXML из этого источника в настройках Android, затем вернитесь сюда и нажмите кнопку ещё раз.";
+          state.message = "Разрешите AXML устанавливать приложения в настройках Android, вернитесь и нажмите «Установить» ещё раз.";
+          state.messageError = false;
           paint();
         });
       }
+      state.status = "installing"; paint();
       return api.install({ fileName: state.fileName }).then(function (r2) {
         if (r2 && r2.permissionRequired) {
-          state.status = "ready";
-          state.message = "Разрешите установку AXML из этого источника в настройках Android.";
-          paint();
+          state.status = "ready"; state.message = "Разрешите AXML устанавливать приложения в настройках Android."; paint();
+          return;
         }
+        // дальше ответ приходит событием installStatus
+        state.message = "Ожидаем подтверждение Android…"; paint();
       });
     }).catch(function (e) {
-      state.status = "ready"; state.message = e.message || "Не удалось запустить установщик.";
-      paint();
+      state.status = "ready"; state.message = (e && e.message) || "Не удалось запустить установку."; state.messageError = true;
+      paint(); notify();
     });
   }
+  function onInstallStatus(event) {
+    if (!event) return;
+    if (event.status === "confirm") { state.status = "installing"; state.message = event.message || ""; state.messageError = false; }
+    else if (event.status === "success") { state.status = "installing"; state.message = event.message || ""; state.messageError = false; }
+    else { state.status = "ready"; state.message = event.message || "Android не смог установить обновление."; state.messageError = true; }
+    paint(); notify();
+  }
+  function onProgress(p) {
+    state.progress = Math.max(0, Math.min(100, Number(p && p.percent) || 0));
+    var bar = document.getElementsByClassName("upd-bar-fill")[0], pct = document.getElementsByClassName("upd-pct")[0];
+    if (bar) bar.style.width = state.progress + "%";
+    if (pct) pct.textContent = state.progress + "%";
+  }
+
   window.AvorerUpdate = {
     hasNew: hasNew,
     init: function (opts) {
       if (opts && opts.onChange) listeners.push(opts.onChange);
       if (opts && opts.openModal) openModalFn = opts.openModal;
+      if (!progressHandle) {
+        progressHandle = true;
+        try { api.addListener("downloadProgress", onProgress); api.addListener("installStatus", onInstallStatus); } catch (e) {}
+      }
       check();
     },
     open: open,

@@ -1,6 +1,6 @@
 {
   "name": "avorerxml-mobile",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "private": true,
   "description": "AVORERXML mobile applications for Android and iOS",
   "scripts": {

@@ -47,10 +47,25 @@ jobs:
       - name: Add Firebase configuration
         run: cp google-services.json android/app/google-services.json
       - run: npx cap sync android
+      - name: Compute Android version
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            name="${GITHUB_REF_NAME#v}"
+            IFS=. read -r a b c <<< "${name%%[-+]*}"
+            code=$((10#${a:-0} * 10000 + 10#${b:-0} * 100 + 10#${c:-0}))
+          else
+            name="1.0.1"
+            code="$GITHUB_RUN_NUMBER"
+          fi
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          echo "code=$code" >> "$GITHUB_OUTPUT"
       - name: Add native Android APK updater
         env:
-          ANDROID_VERSION_CODE: ${{ github.run_number }}
-          ANDROID_VERSION_NAME: ${{ startsWith(github.ref, 'refs/tags/v') && github.ref_name || '1.0.1' }}
+          ANDROID_VERSION_CODE: ${{ steps.ver.outputs.code }}
+          ANDROID_VERSION_NAME: ${{ steps.ver.outputs.name }}
         run: python3 mobile/patch-android-updater.py
       - uses: actions/setup-java@v4
         with:
@@ -102,6 +117,14 @@ jobs:
             -Pandroid.injected.signing.store.password="$STORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
             -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+      - name: Create update.json for this release
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p release-meta
+          python3 mobile/make-update-json.py android/app/build/outputs/apk/release/app-release.apk "$GITHUB_REF_NAME" "${{ steps.ver.outputs.code }}" "$(git log -1 --pretty=%s)" > release-meta/update.json
+          cat release-meta/update.json
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
@@ -109,7 +132,7 @@ jobs:
           generate_release_notes: true
           files: |
             android/app/build/outputs/apk/release/app-release.apk
-            update.json
+            release-meta/update.json
 
   ios:
     name: iOS IPA (unsigned)
