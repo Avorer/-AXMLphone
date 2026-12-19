@@ -106,42 +106,28 @@
     paint();
     return Promise.all([
       api.getAppInfo(),
-      fetch("https://api.github.com/repos/Avorer/-AXMLphone/releases/latest", {
-        headers: { Accept: "application/vnd.github+json" }, cache: "no-store"
+      fetch("https://raw.githubusercontent.com/Avorer/-AXMLphone/feat/android-auto-updates/update.json", {
+        headers: { Accept: "application/json" }, cache: "no-store"
       }).then(function (r) {
-        if (r.status === 404) return null;
-        if (r.status === 403) {
-          throw new Error("GitHub временно ограничил запросы (HTTP 403). Подождите немного и попробуйте снова.");
-        }
-        if (!r.ok) throw new Error("Не удалось проверить GitHub (HTTP " + r.status + ").");
+        if (!r.ok) throw new Error("Не удалось получить сведения об обновлении (HTTP " + r.status + ").");
         return r.json();
+      }).then(function (data) {
+        if (!data || !data.version || !data.apk ||
+            !/^https:\/\/github\.com\/Avorer\/-AXMLphone\/releases\/download\//.test(data.apk)) {
+          throw new Error("Файл сведений об обновлении имеет неверный формат.");
+        }
+        return data;
       })
     ]).then(function (items) {
-      var info = items[0], release = items[1], asset = null, i;
+      var info = items[0], release = items[1];
       state.current = String(info.versionName || "—");
-      if (!release) {
-        state.release = null;
-        state.newer = false;
-        state.version = "";
-        state.notes = "";
-        state.status = "none";
-        state.message = "Пока нет опубликованных обновлений. Когда выйдет новая версия AXML, она появится здесь.";
-        state.initialized = true;
-        state.error = "";
-        state.checking = false;
-        notify();
-        return null;
-      }
-      for (i = 0; i < (release.assets || []).length; i++) {
-        if (/\.apk$/i.test(release.assets[i].name || "")) { asset = release.assets[i]; break; }
-      }
-      state.release = asset ? {
-        name: release.name || release.tag_name,
-        version: String(release.tag_name || "").replace(/^v/i, ""),
-        url: asset.browser_download_url,
-        size: asset.size,
-        notes: release.body || ""
-      } : null;
+      state.release = {
+        name: release.name || ("AVORERXML Mobile v" + release.version),
+        version: String(release.version),
+        url: release.apk,
+        size: Number(release.size) || 0,
+        notes: release.notes || ""
+      };
       state.newer = !!(state.release && newer(state.release.version, state.current));
       state.version = state.release ? state.release.version : "";
       state.notes = state.release ? state.release.notes : "";
