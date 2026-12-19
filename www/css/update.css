@@ -1,0 +1,14 @@
+/* Окно «Обновление» — визуальный стиль AXML Desktop, адаптированный для Android. */
+#updRoot { padding-bottom: 2px; }
+.upd-line { margin: 2px 0 6px; font-size: 15px; }
+.upd-status { margin: 0 0 12px; color: #707579; font-size: 14px; line-height: 19px; }
+.upd-err { color: #e5493a; }
+.upd-notes-title { margin: 6px 0 6px; color: #707579; font-size: 12.5px; text-transform: uppercase; letter-spacing: .02em; }
+.upd-notes { max-height: 180px; margin: 0 0 14px; padding: 10px 12px; overflow-y: auto; border-radius: 12px; background: rgba(127, 127, 127, .14); font-size: 13.5px; line-height: 19px; white-space: pre-wrap; word-wrap: break-word; }
+.upd-bar { height: 8px; margin: 4px 0 6px; overflow: hidden; border-radius: 4px; background: rgba(127, 127, 127, .3); }
+.upd-bar-fill { height: 100%; border-radius: 4px; background: #3ecf6e; -webkit-transition: width .2s; transition: width .2s; }
+.upd-pct { margin-bottom: 10px; color: #707579; font-size: 13px; text-align: right; }
+.upd-hint { margin: 0 0 4px; color: #707579; font-size: 13px; line-height: 18px; }
+#updRoot .outline-button { margin-top: 8px; }
+.upd-notes::-webkit-scrollbar { width: 6px; }
+.upd-notes::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(127, 127, 127, .4); }
