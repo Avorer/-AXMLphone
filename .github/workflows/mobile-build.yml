@@ -7,6 +7,7 @@ on:
     paths:
       - 'www/**'
       - 'mobile/**'
+      - 'google-services.json'
       - 'package.json'
       - 'capacitor.config.json'
       - '.github/workflows/mobile-build.yml'
