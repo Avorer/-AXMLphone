@@ -3,7 +3,7 @@ name: Сборка AXML Mobile
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'fix/native-push-android-ios', 'feat/android-auto-updates']
+    branches: [main]
     tags: ['v*']
     paths:
       - 'www/**'
@@ -134,47 +134,3 @@ jobs:
             android/app/build/outputs/apk/release/app-release.apk
             release-meta/update.json
 
-  ios:
-    name: iOS IPA (unsigned)
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm install
-      - run: npm run mobile:bundle
-      - run: npx cap add ios
-      - name: Generate AXML iOS app icon and display name
-        run: |
-          python3 -m venv .venv-assets
-          .venv-assets/bin/pip install Pillow
-          .venv-assets/bin/python mobile/generate-native-icons.py
-      - name: Configure iOS AppDelegate for Firebase Messaging
-        run: python3 mobile/patch-ios-appdelegate.py
-      - name: Add Firebase iOS configuration
-        env:
-          FIREBASE_IOS_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
-        run: |
-          set -euo pipefail
-          if [ -z "$FIREBASE_IOS_PLIST_BASE64" ]; then
-            echo "GoogleService-Info.plist secret is not configured; iOS push will not be available in this build."
-          else
-            echo "$FIREBASE_IOS_PLIST_BASE64" | base64 --decode > ios/App/App/GoogleService-Info.plist
-          fi
-      - run: npx cap sync ios
-      - name: Build for iPhone device
-        run: |
-          cd ios/App
-          xcodebuild -workspace App.xcworkspace -scheme App -sdk iphoneos -configuration Release -derivedDataPath build CODE_SIGNING_ALLOWED=NO
-      - name: Package unsigned IPA
-        run: |
-          set -euo pipefail
-          mkdir -p ipa/Payload
-          cp -R ios/App/build/Build/Products/Release-iphoneos/App.app ipa/Payload/App.app
-          cd ipa
-          /usr/bin/zip -qry ../AXML-unsigned.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: AXML-iOS-IPA-Unsigned
-          path: AXML-unsigned.ipa
