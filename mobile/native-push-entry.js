@@ -1,84 +1,93 @@
-import { PushNotifications } from "@capacitor/push-notifications";
+import { FirebaseMessaging } from "@capacitor-firebase/messaging";
 
 (function () {
   "use strict";
+  var request = null, openChat = null, activeToken = "", listenersReady = false, registering = false;
+  var enabledKey = "avorerxml-native-push-enabled";
 
-  var request = null;
-  var openChat = null;
-  var registeredToken = "";
-  var listenersReady = false;
-  var registering = false;
-
-  function nativePlatform() {
+  function platform() {
     try {
-      return !!(window.Capacitor && window.Capacitor.isNativePlatform &&
-        window.Capacitor.isNativePlatform() && window.Capacitor.getPlatform &&
-        window.Capacitor.getPlatform() === "android");
-    } catch (e) {
-      return false;
-    }
+      if (!window.Capacitor || !window.Capacitor.isNativePlatform || !window.Capacitor.isNativePlatform()) return "";
+      var value = window.Capacitor.getPlatform && window.Capacitor.getPlatform();
+      return value === "android" || value === "ios" ? value : "";
+    } catch (e) { return ""; }
   }
-
+  function enabledPreference() {
+    try { return window.localStorage.getItem(enabledKey) === "1"; } catch (e) { return false; }
+  }
+  function setEnabled(value) {
+    try {
+      if (value) window.localStorage.setItem(enabledKey, "1");
+      else window.localStorage.removeItem(enabledKey);
+    } catch (e) {}
+  }
   function sendToken(value) {
-    if (!value || typeof value !== "string" || value.length > 4096) return;
-    registeredToken = value;
-    if (typeof request !== "function") return;
-    request("fcmSubscribe", { token: value, platform: "android" }).catch(function () {});
+    if (!value || typeof value !== "string" || value.length > 4096) return Promise.resolve();
+    activeToken = value;
+    if (typeof request !== "function") return Promise.resolve();
+    return request("fcmSubscribe", { token: value, platform: platform() }).catch(function () {});
   }
-
+  function routeNotification(event) {
+    var data = event && event.notification && event.notification.data;
+    if (data && data.chatId !== undefined && typeof openChat === "function") openChat(data.chatId);
+  }
   async function prepareListeners() {
     if (listenersReady) return;
-    await PushNotifications.addListener("registration", function (token) {
-      sendToken(token && token.value);
+    await FirebaseMessaging.addListener("tokenReceived", function (event) {
+      if (enabledPreference() && event && event.token) sendToken(event.token);
     });
-    await PushNotifications.addListener("registrationError", function () {
-      registering = false;
+    await FirebaseMessaging.addListener("notificationReceived", function () {
+      // В активном приложении уведомление показывает интерфейс AVORERXML.
+      // В фоне системное уведомление отображает ОС из notification payload.
     });
-    await PushNotifications.addListener("pushNotificationReceived", function () {
-      // В активном приложении уведомления и звук обрабатывает текущий интерфейс.
-    });
-    await PushNotifications.addListener("pushNotificationActionPerformed", function (action) {
-      var data = action && action.notification && action.notification.data;
-      if (data && data.chatId !== undefined && typeof openChat === "function") {
-        openChat(data.chatId);
-      }
-    });
+    await FirebaseMessaging.addListener("notificationActionPerformed", routeNotification);
     listenersReady = true;
   }
-
+  async function ensureChannel() {
+    if (platform() !== "android") return;
+    try {
+      await FirebaseMessaging.createChannel({
+        id: "avorerxml_messages", name: "Сообщения",
+        description: "Новые сообщения AVORERXML", importance: 5,
+        sound: "default", vibration: true
+      });
+    } catch (e) {}
+  }
+  async function obtainAndSubscribe() {
+    await ensureChannel();
+    var permission = await FirebaseMessaging.checkPermissions();
+    if (permission.receive !== "granted") permission = await FirebaseMessaging.requestPermissions();
+    if (permission.receive !== "granted") {
+      var denied = new Error("Разрешение на системные уведомления не предоставлено.");
+      denied.kind = "denied";
+      throw denied;
+    }
+    var result = await FirebaseMessaging.getToken();
+    if (!result || !result.token) throw new Error("Firebase не выдал токен устройства.");
+    await sendToken(result.token);
+    return result.token;
+  }
   async function onLogin() {
-    if (!nativePlatform() || registering) return;
+    if (!platform() || registering || !enabledPreference()) return;
     registering = true;
     try {
       await prepareListeners();
-      await PushNotifications.createChannel({
-        id: "avorerxml_messages",
-        name: "Сообщения",
-        description: "Новые сообщения AVORERXML",
-        importance: 5,
-        sound: "default",
-        vibration: true
-      });
-      var permission = await PushNotifications.checkPermissions();
-      if (permission.receive !== "granted") {
-        permission = await PushNotifications.requestPermissions();
-      }
+      var permission = await FirebaseMessaging.checkPermissions();
       if (permission.receive === "granted") {
-        await PushNotifications.register();
+        var result = await FirebaseMessaging.getToken();
+        if (result && result.token) await sendToken(result.token);
       }
     } catch (e) {
-      // Push — дополнительная функция; ошибки не должны мешать входу в мессенджер.
-    } finally {
-      registering = false;
-    }
+      // Ошибки push не должны мешать входу в мессенджер.
+    } finally { registering = false; }
   }
-
   function onLogout() {
-    var previous = registeredToken;
-    registeredToken = "";
-    if (previous && typeof request === "function") {
-      request("fcmUnsubscribe", { token: previous }).catch(function () {});
-    }
+    var previous = activeToken;
+    activeToken = "";
+    var unsubscribe = previous && typeof request === "function"
+      ? request("fcmUnsubscribe", { token: previous }).catch(function () {})
+      : Promise.resolve();
+    return unsubscribe.then(function () { return FirebaseMessaging.deleteToken().catch(function () {}); });
   }
 
   window.AvorerNativePush = {
@@ -86,6 +95,34 @@ import { PushNotifications } from "@capacitor/push-notifications";
       options = options || {};
       request = options.request || null;
       openChat = options.openChat || null;
+    },
+    isNative: function () { return !!platform(); },
+    state: async function () {
+      var current = platform();
+      if (!current) return { status: "unsupported", reason: "no-push" };
+      try {
+        var permission = await FirebaseMessaging.checkPermissions();
+        if (permission.receive === "denied") return { status: "denied", native: true, platform: current };
+        return { status: enabledPreference() && permission.receive === "granted" ? "on" : "off", native: true, platform: current };
+      } catch (e) { return { status: "unsupported", reason: "no-push" }; }
+    },
+    enable: async function () {
+      if (!platform()) throw new Error("Нативные уведомления доступны только в приложении AVORERXML.");
+      if (registering) throw new Error("Подождите, выполняется регистрация уведомлений.");
+      registering = true;
+      try {
+        await prepareListeners();
+        var token = await obtainAndSubscribe();
+        setEnabled(true);
+        return token;
+      } finally { registering = false; }
+    },
+    disable: async function () {
+      var previous = activeToken;
+      activeToken = "";
+      setEnabled(false);
+      if (previous && typeof request === "function") await request("fcmUnsubscribe", { token: previous });
+      await FirebaseMessaging.deleteToken();
     },
     onLogin: onLogin,
     onLogout: onLogout
