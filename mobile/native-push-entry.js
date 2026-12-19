@@ -9,7 +9,7 @@ import { FirebaseMessaging } from "@capacitor-firebase/messaging";
     try {
       if (!window.Capacitor || !window.Capacitor.isNativePlatform || !window.Capacitor.isNativePlatform()) return "";
       var value = window.Capacitor.getPlatform && window.Capacitor.getPlatform();
-      return value === "android" || value === "ios" ? value : "";
+      return value === "android" ? value : "";
     } catch (e) { return ""; }
   }
   function enabledPreference() {
