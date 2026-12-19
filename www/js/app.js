@@ -140,6 +140,8 @@
     });
   }
   function signOut(message) {
+    // Снимаем FCM-токен с текущего аккаунта до очистки токена сеанса.
+    if (window.AvorerNativePush) { try { window.AvorerNativePush.onLogout(); } catch (e) {} }
     // в другой вкладке мог войти кто-то ещё: чужой токен не стираем
     try { if (window.localStorage.getItem("avorerxml-token") === token) window.localStorage.removeItem("avorerxml-token"); } catch (e) {}
     token = "";
