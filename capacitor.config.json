@@ -3,18 +3,11 @@
   "appName": "AVORERXML",
   "webDir": "www",
   "server": {
-    "androidScheme": "https"
+    "hostname": "xm.avorerxml.ru",
+    "androidScheme": "https",
+    "iosScheme": "https"
   },
   "ios": {
     "contentInset": "automatic"
-  },
-  "plugins": {
-    "SplashScreen": {
-      "launchShowDuration": 0
-    },
-    "StatusBar": {
-      "style": "LIGHT",
-      "backgroundColor": "#517da2"
-    }
   }
 }
