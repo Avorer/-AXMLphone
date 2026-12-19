@@ -1,0 +1,7 @@
+{
+  "version": "1.0.6",
+  "name": "AVORERXML Mobile v1.0.6",
+  "apk": "https://github.com/Avorer/-AXMLphone/releases/download/v1.0.6/app-release.apk",
+  "size": 0,
+  "notes": "Проверка обновлений перенесена на статический файл. Исправлена обработка ограничений GitHub API."
+}
