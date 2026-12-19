@@ -24,6 +24,7 @@
   var el = function (id) { return document.getElementById(id); };
   window.AvorerStickers.init({ token: function () { return token; }, mediaPath: apiMediaPath });
   if (window.AvorerPush) window.AvorerPush.init({ request: request }); // Web Push: свой код в js/push.js, использует тот же request()
+  if (window.AvorerNativePush) window.AvorerNativePush.init({ request: request, openChat: onPushChat }); // Нативный FCM для Android/iOS
   if (window.AvorerNotify) window.AvorerNotify.init({   // окно «Уведомления и звуки», звук и всплывающие уведомления: js/notify.js
     request: request, escapeHtml: escapeHtml, icon: icon, avatarAttr: avatarAttr,
     refreshAvatars: function (node) { try { avatars.refresh(node || el("modalContent")); } catch (e) {} },
@@ -184,6 +185,7 @@
     refreshLists();
     // Web Push: конфигурация и синхронизация уже имеющейся подписки; ошибки Push на мессенджер не влияют
     if (window.AvorerPush) { try { window.AvorerPush.onLogin(); } catch (e) {} }
+    if (window.AvorerNativePush) { try { window.AvorerNativePush.onLogin(); } catch (e) {} }
     if (window.AvorerNotify) { try { window.AvorerNotify.onLogin(); } catch (e) {} }
     loadStickerCapability();
     // после входа и после переподключения
