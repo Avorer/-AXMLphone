@@ -62,6 +62,7 @@ jobs:
         with:
           node-version: 22
       - run: npm install
+      - run: npm run mobile:bundle
       - run: npx cap add ios
       - run: npx cap sync ios
       - name: Build for iPhone device
