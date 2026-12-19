@@ -1,6 +1,6 @@
-# AVORERXML для Android
+# AXML для Android
 
-Нативное приложение AVORERXML для Android. Интерфейс и клиентская логика перенесены из [основного репозитория AVORERXML](https://github.com/Avorer/AVORERXML) без переписывания. Нативная оболочка создаётся на Capacitor.
+Нативное приложение AXML для Android. Нативная оболочка создаётся на Capacitor.
 
 ## Сборка
 
