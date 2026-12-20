@@ -68,7 +68,24 @@
   /* ---------- HTTP ---------- */
   // Всё через XMLHttpRequest: он есть и в iOS 9. Авторизация — заголовок Bearer, как у аватарок.
   // cfg: { responseType, body, contentType, timeout, progress(frac), done(status, response, text) }
+  // В приложении для компьютера (window.AvorerLocalCache) файлы сначала берутся с диска, и только потом с сервера
   function http(method, path, cfg) {
+    var L = window.AvorerLocalCache, match = L && method === "GET" && cfg.responseType === "blob" ? /^\/media\/file\/(\d+)$/.exec(path) : null, inner = null, cancelled = false, net;
+    if (!match) return httpNet(method, path, cfg);
+    net = { responseType: cfg.responseType, timeout: cfg.timeout, done: function (status, body, text) {
+      if (status === 200 && body) { try { L.put("f" + match[1], body); } catch (e) {} }
+      cfg.done(status, body, text);
+    } };
+    try {
+      L.get("f" + match[1], function (blob) {
+        if (cancelled) { cfg.done(0, null, ""); return; }
+        if (blob) { cfg.done(200, blob, ""); return; }
+        inner = httpNet(method, path, net);
+      });
+    } catch (e) { return httpNet(method, path, cfg); }
+    return { isUpload: false, abort: function () { cancelled = true; if (inner) inner.abort(); } };
+  }
+  function httpNet(method, path, cfg) {
     var x, finished = false, timer = null, handle;
     if (!window.XMLHttpRequest) { window.setTimeout(function () { cfg.done(0, null, ""); }, 0); return null; }
     x = new XMLHttpRequest();
@@ -928,24 +945,25 @@
     img.onerror = function () { URLAPI.revokeObjectURL(url); cb(null); };
     img.src = url;
   }
-  function copyImage(id) {
+  function copyImage(id, toast) {
+    var tell = toast || viewerToast;
     wantImage(id, false, function (err, e) {
-      if (err) { viewerToast("Не удалось скопировать фото."); return; }
+      if (err) { tell("Не удалось скопировать фото."); return; }
       blobOf(e.url, function (blob) {
-        if (!blob) { viewerToast("Не удалось скопировать фото."); return; }
+        if (!blob) { tell("Не удалось скопировать фото."); return; }
         toPng(blob, function (png) {
           var reader;
-          if (!png) { viewerToast("Не удалось скопировать фото."); return; }
+          if (!png) { tell("Не удалось скопировать фото."); return; }
           if (hostCopy()) {   // приложение для компьютера кладёт картинку в буфер сама: надёжнее, чем разрешения браузера
             reader = new FileReader();
-            reader.onload = function () { try { window.chrome.webview.postMessage({ type: "avorerxml-copy-image", dataUrl: String(reader.result) }); viewerToast("Фото скопировано"); } catch (x) { viewerToast("Не удалось скопировать фото."); } };
-            reader.onerror = function () { viewerToast("Не удалось скопировать фото."); };
+            reader.onload = function () { try { window.chrome.webview.postMessage({ type: "avorerxml-copy-image", dataUrl: String(reader.result) }); tell("Фото скопировано"); } catch (x) { tell("Не удалось скопировать фото."); } };
+            reader.onerror = function () { tell("Не удалось скопировать фото."); };
             reader.readAsDataURL(png);
             return;
           }
           try {
-            navigator.clipboard.write([new window.ClipboardItem({ "image/png": png })]).then(function () { viewerToast("Фото скопировано"); }, function () { viewerToast("Не удалось скопировать фото."); });
-          } catch (x) { viewerToast("Не удалось скопировать фото."); }
+            navigator.clipboard.write([new window.ClipboardItem({ "image/png": png })]).then(function () { tell("Фото скопировано"); }, function () { tell("Не удалось скопировать фото."); });
+          } catch (x) { tell("Не удалось скопировать фото."); }
         });
       });
     });
@@ -985,6 +1003,12 @@
   function saveFile(blob, name, url, revoke) {
     var file = null, done = function () {};
     try { file = new File([blob], name, { type: blob.type || "" }); } catch (e) { file = null; }
+    if (window.AvorerLocalCache && window.AvorerLocalCache.save) {   // компьютер: сразу в папку для сохранения
+      window.AvorerLocalCache.save(blob, name, function (ok, where) {
+        if (ok) { say("Сохранено: " + where); if (revoke) revoke(); } else saveBlob(url, name);
+      });
+      return;
+    }
     if (file && canShareFiles(file)) { shareFile(file, done); return; }
     saveBlob(url, name);
     if (revoke) window.setTimeout(function () { try { revoke(); } catch (e) {} }, 120000);
@@ -1031,6 +1055,20 @@
   /* ---------- видео ---------- */
   // Видео не качаем заранее: по нажатию просим временную ссылку и отдаём её обычному <video>, дальше его ведёт сам браузер.
   function fetchAccess(id, cb) {
+    var L = window.AvorerLocalCache, URLAPI = window.URL || window.webkitURL;
+    // компьютер: видео, которое уже сохранено на диске (после «Скачать»), играет оттуда
+    if (L && URLAPI && URLAPI.createObjectURL) {
+      try {
+        L.get("f" + id, function (blob) {
+          if (blob) { cb(null, URLAPI.createObjectURL(blob)); return; }
+          fetchAccessNet(id, cb);
+        });
+        return;
+      } catch (e) {}
+    }
+    fetchAccessNet(id, cb);
+  }
+  function fetchAccessNet(id, cb) {
     http("POST", "/media/file/" + id + "/access", { timeout: 30000, done: function (status, body, text) {
       var data = null;
       try { data = JSON.parse(text); } catch (x) {}

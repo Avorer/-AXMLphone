@@ -2105,8 +2105,15 @@
     // из Инфо канала пересылать нельзя; для нескольких выбранных сообщений порядок сохраняется (selectedMessages идёт по id)
     { label: "Переслать", available: function () { return canForwardFromCurrent(); }, manyAvailable: function () { return canForwardFromCurrent(); },
       run: function (message) { forwardMessages([message]); }, runMany: function (messages) { forwardMessages(messages); } },
-    // только свои сообщения (даже администратор группы чужие удалить не может); для нескольких выбранных пункта нет — runMany не задан
-    { label: "Удалить", danger: true, available: function (message) { return isMine(message) && !!currentChat && currentChat.type !== "info"; }, run: function (message) { deleteOwnMessage(message); } }
+    // только свои сообщения (даже администратор группы чужие удалить не может); несколько выбранных удаляются, только если все свои
+    { label: "Удалить", danger: true, available: function (message) { return isMine(message) && !!currentChat && currentChat.type !== "info"; }, run: function (message) { deleteOwnMessage(message); },
+      manyAvailable: function (list) {
+        var i;
+        if (!currentChat || currentChat.type === "info" || !list || !list.length) return false;
+        for (i = 0; i < list.length; i++) if (!isMine(list[i])) return false;
+        return true;
+      },
+      runMany: function (messages) { deleteOwnMessages(messages); } }
   ];
   function hasDownloadable(m) {
     var i, list = m && m.attachments;
@@ -2125,6 +2132,27 @@
       if (e && e.code === "auth") { signOut("Сессия завершена. Войдите снова."); return; }
       showError(e);
     });
+  }
+  // несколько выбранных сообщений: одно подтверждение, потом по одному запросу; пропавшие на сервере считаются удалёнными
+  function deleteOwnMessages(list, ok) {
+    var mine = [], i, chatId, done = [], index = 0;
+    if (!currentChat || currentChat.type === "info") return;
+    for (i = 0; i < list.length; i++) if (isMine(list[i])) mine.push(list[i]);
+    if (!mine.length) return;
+    if (!ok) { askConfirm("Удалить сообщения (" + mine.length + ") у всех участников чата? Восстановить их будет нельзя.", "Удалить", function () { deleteOwnMessages(mine, true); }, true); return; }
+    chatId = currentChat.id;
+    function finish() { if (currentChat && currentChat.id === chatId && done.length) removeMessages(done); refreshLists(); }
+    (function next() {
+      var message;
+      if (index >= mine.length) { finish(); return; }
+      message = mine[index++];
+      request("deleteMessage", { chatId: chatId, messageId: message.id }).then(function () { done.push(message.id); next(); }).catch(function (e) {
+        if (e && e.code === "message_not_found") { done.push(message.id); next(); return; }
+        finish();
+        if (e && e.code === "auth") { signOut("Сессия завершена. Войдите снова."); return; }
+        showError(e);
+      });
+    }());
   }
   /* ---------- пересылка ---------- */
   var FORWARD_MAX = 50; // столько же принимает сервер за один запрос
@@ -2257,7 +2285,7 @@
     if (!m) return;
     html = many ? '' : reactionStripHtml(m) + '<div class="mm-section">' + readInfoHtml(m) + reactionListHtml(m) + '</div>';
     for (i = 0; i < MESSAGE_ACTIONS.length; i++) {
-      if (many ? (!MESSAGE_ACTIONS[i].runMany || (MESSAGE_ACTIONS[i].manyAvailable && !MESSAGE_ACTIONS[i].manyAvailable())) : (MESSAGE_ACTIONS[i].available && !MESSAGE_ACTIONS[i].available(m))) continue;
+      if (many ? (!MESSAGE_ACTIONS[i].runMany || (MESSAGE_ACTIONS[i].manyAvailable && !MESSAGE_ACTIONS[i].manyAvailable(list))) : (MESSAGE_ACTIONS[i].available && !MESSAGE_ACTIONS[i].available(m))) continue;
       actions.push(MESSAGE_ACTIONS[i]);
     }
     for (i = 0; i < actions.length; i++) html += '<button class="mm-action' + (many ? ' first' : '') + (actions[i].danger ? ' danger' : '') + '" type="button" role="menuitem">' +
@@ -3144,7 +3172,7 @@
       el("smBody").innerHTML = html;
       if (el("smAdd")) el("smAdd").onclick = function () { telegramSettingsModal(stickerManageModal); };
     }
-    el("smBack").onclick = function () { appModal(); };
+    el("smBack").onclick = function () { if (deskSettings()) chatSettingsModal(); else appModal(); };
     el("smBody").onclick = function (event) {
       var n = event.target || event.srcElement, open, dir;
       while (n && n !== el("smBody") && !(n.getAttribute && (n.getAttribute("data-open") || n.getAttribute("data-move")))) n = n.parentNode;
@@ -3268,7 +3296,37 @@
   var PUSH_STATUS_CLASS = { on: "st-ok", off: "st-bad", denied: "st-bad", conflict: "st-bad", "server-off": "st-bad", unsupported: "st-bad" };
   var PUSH_STATUS = { on: "включены", off: "выключены", denied: "заблокированы в браузере", conflict: "привязаны к другому аккаунту", "server-off": "недоступны на сервере", unsupported: "не поддерживаются" };
   // «Приложение»: темы, стикеры и уведомления; сами настройки уведомлений — в окне из js/notify.js
+  // Приложение для компьютера: окно «Настройки» без заголовков разделов — только кнопки
+  function deskSettings() { return !!(window.AvorerUpdate && window.AvorerUpdate.openAdvanced); }
+  function desktopSettings(message, isError) {
+    openModal('<h3>Настройки</h3><div class="action-list">' +
+      actionButton("chatSetOpen", "modal-action", "chat", "Настройки чатов") +
+      actionButton("notifyOpen", "modal-action", "bell", "Уведомления и звуки") +
+      actionButton("advancedOpen", "modal-action", "sliders", "Продвинутые настройки") +
+      actionButton("updateOpen", "modal-action upd-action", "refresh", "Версия и обновления") + '</div>' +
+      '<div id="notifyMsg" class="' + (isError ? 'error-text' : 'ok-text') + '" aria-live="polite"></div>');
+    el("chatSetOpen").onclick = function () { chatSettingsModal(); };
+    el("notifyOpen").onclick = function () { if (window.AvorerNotify) window.AvorerNotify.open(function () { appModal(); }); };
+    if (el("advancedOpen")) el("advancedOpen").onclick = function () { window.AvorerUpdate.openAdvanced(function () { appModal(); }); };
+    if (window.AvorerUpdate.hasNew()) el("updateOpen").insertAdjacentHTML("beforeend", '<i class="upd-dot" aria-label="Есть обновление"></i>');
+    el("updateOpen").onclick = function () { window.AvorerUpdate.open(function () { appModal(); }); };
+    text(el("notifyMsg"), message || "");
+  }
+  function chatSettingsModal() {
+    openModal('<h3>Настройки чатов</h3><div class="action-list">' +
+      (stickersAvailable ? actionButton("stickerManageOpen", "modal-action", "sticker", "Управление стикерами") : '') +
+      actionButton("themesOpen", "modal-action", "palette", "Темы") + '</div>' +
+      '<button id="chatSetBack" class="outline-button" type="button">Назад</button>');
+    if (el("stickerManageOpen")) el("stickerManageOpen").onclick = function () { stickerManageModal(); };
+    el("themesOpen").onclick = function () {
+      openModal('<h3>Темы</h3>' + themesHtml() + '<button id="themesBack" class="outline-button" type="button">Назад</button>');
+      bindThemes(); setThemesOpen(true);
+      el("themesBack").onclick = function () { chatSettingsModal(); };
+    };
+    el("chatSetBack").onclick = function () { appModal(); };
+  }
   function appModal(message, isError) {
+    if (deskSettings()) { desktopSettings(message, isError); return; }
     openModal('<h3>Приложение</h3><div class="section-title first">Темы</div>' + themesHtml() +
       (stickersAvailable ? '<div class="section-title">Чаты</div><div class="action-list">' + actionButton("stickerManageOpen", "modal-action", "sticker", "Управление стикерами") + '</div>' : '') +
       '<div class="section-title">Уведомления</div><div class="action-list">' + actionButton("notifyOpen", "modal-action", "bell", "Уведомления и звуки") + '</div>' +
@@ -3820,7 +3878,7 @@
   el("menuButton").onclick = toggleMenu;
   el("menuBackdrop").onclick = closeMenu;
   el("logoutButton").onclick = logout;
-  el("appItem").innerHTML = icon("gear") + "<span>Приложение</span>";
+  el("appItem").innerHTML = icon("gear") + "<span>" + (deskSettings() ? "Настройки" : "Приложение") + "</span>";
   el("accountItem").innerHTML = icon("user") + "<span>Аккаунт</span>";
   el("appItem").onclick = function () { closeMenu(); appModal(); };
   // красный кружок «есть обновление» (только в приложении для компьютера, где есть AvorerUpdate)
