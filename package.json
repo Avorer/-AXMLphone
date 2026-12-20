@@ -2,7 +2,7 @@
   "name": "avorerxml-mobile",
   "version": "1.0.14",
   "private": true,
-  "description": "AVORERXML Android application",
+  "description": "AXML Android application",
   "scripts": {
     "cap:sync": "cap sync",
     "android:open": "cap open android",
