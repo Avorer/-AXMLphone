@@ -28,6 +28,9 @@ provider = """        <provider
 """
 if "apkprovider" not in text:
     text = text.replace("</application>", provider + "    </application>", 1)
+for perm in ("android.permission.RECORD_AUDIO", "android.permission.MODIFY_AUDIO_SETTINGS"):   # голосовые сообщения
+    if perm not in text:
+        text = text.replace("<application", '<uses-permission android:name="' + perm + '" />\n    <application', 1)
 manifest.write_text(text, encoding="utf-8")
 
 res_xml = root / "app/src/main/res/xml"
