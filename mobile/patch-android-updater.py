@@ -103,6 +103,8 @@ public class ApkUpdaterPlugin extends Plugin {
         if (old != null) for (File f : old) { try { f.delete(); } catch (Exception ignored) {} }
     }
 
+    static android.app.Activity activity() { return current == null ? null : current.getActivity(); }
+
     static void report(String status, String message, int code) {
         ApkUpdaterPlugin plugin = current;
         if (plugin == null) return;
@@ -315,6 +317,21 @@ public class ApkUpdaterPlugin extends Plugin {
         call.resolve(inspectApk(apk));
     }
 
+    // Запасной путь: обычный системный установщик, если окно подтверждения PackageInstaller не появилось.
+    @PluginMethod
+    public void openInstaller(PluginCall call) {
+        File apk = apkFile(call.getString("fileName", "axml-update.apk"));
+        if (!apk.isFile() || apk.length() == 0) { call.reject("Файл APK не найден"); return; }
+        try {
+            Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".apkprovider", apk);
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            getActivity().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) { call.reject("Не удалось открыть установщик Android: " + e.getMessage(), e); }
+    }
+
     // Установка через PackageInstaller: работает на Android 5–15, возвращает причину отказа и не зависит от задачи AXML.
     @PluginMethod
     public void install(PluginCall call) {
@@ -371,8 +388,12 @@ public class ApkInstallReceiver extends BroadcastReceiver {
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
             if (confirm != null) {
-                confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                try { context.startActivity(confirm); ApkUpdaterPlugin.report("confirm", "Подтвердите установку в окне Android.", status); }
+                try {
+                    // из окна приложения: так Android 10+ не блокирует показ окна подтверждения
+                    android.app.Activity visible = ApkUpdaterPlugin.activity();
+                    if (visible != null) visible.startActivity(confirm);
+                    else { confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); context.startActivity(confirm); }
+                    ApkUpdaterPlugin.report("confirm", "Подтвердите установку в окне Android.", status); }
                 catch (Exception e) { ApkUpdaterPlugin.report("error", "Не удалось открыть окно подтверждения Android: " + e.getMessage(), status); }
             }
             return;
