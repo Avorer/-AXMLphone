@@ -15,6 +15,13 @@ icon = Image.open(SOURCE).convert("RGBA")
 if icon.size != (512, 512):
     raise SystemExit(f"Expected 512x512 icon, got {icon.size}")
 
+# Новогодний значок (как у приложения для компьютера): запуск, адаптивный значок и заставка.
+# Маленький белый значок уведомлений по-прежнему строится из обычного значка выше.
+NY_SOURCE = ROOT / "www/icons/icon-ny-512.png"
+ny = Image.open(NY_SOURCE).convert("RGBA") if NY_SOURCE.is_file() else icon
+if ny.size != (512, 512):
+    raise SystemExit(f"Expected 512x512 new year icon, got {ny.size}")
+
 BLUE = "#328CE8"
 ANDROID = ROOT / "android/app/src/main"
 
@@ -33,24 +40,33 @@ density_sizes = {
 }
 if ANDROID.is_dir():
     for density, size in density_sizes.items():
-        save_png(icon.resize((size, size), Image.Resampling.LANCZOS),
+        save_png(ny.resize((size, size), Image.Resampling.LANCZOS),
                  ANDROID / f"res/mipmap-{density}/ic_launcher.png")
 
-    # Adaptive foreground: retain the original white disc + blue X, with
-    # transparent pixels outside the disc so Android can apply its own mask.
-    foreground = icon.copy()
-    px = foreground.load()
-    cx = cy = 255.5
-    radius = 164.0
+    # Adaptive foreground: весь новогодний значок в безопасной зоне (около 66 %), чтобы шапку не обрезала маска.
+    foreground = Image.new("RGBA", (432, 432), (0, 0, 0, 0))
+    # скруглённые углы и тень значка заполняем цветом соседних пикселей: на адаптивной маске не должно быть видно рамки
+    solid = ny.copy()
+    spx, npx = solid.load(), ny.load()
     for y in range(512):
         for x in range(512):
-            if math.hypot(x - cx, y - cy) > radius:
-                r, g, b, a = px[x, y]
-                px[x, y] = (r, g, b, 0)
-    foreground = foreground.resize((432, 432), Image.Resampling.LANCZOS)
+            if npx[x, y][3] < 255:
+                r, g, b, _ = npx[min(max(x, 44), 467), min(max(y, 44), 467)]
+                spx[x, y] = (r, g, b, 255)
+    inner = solid.resize((346, 346), Image.Resampling.LANCZOS)
+    foreground.paste(inner, (43, 43), inner)
     for density, size in {"mdpi":108,"hdpi":162,"xhdpi":216,"xxhdpi":324,"xxxhdpi":432}.items():
         save_png(foreground.resize((size, size), Image.Resampling.LANCZOS),
                  ANDROID / f"res/mipmap-{density}/ic_launcher_foreground.png")
+    # Фон адаптивного значка: тот же вертикальный градиент, что у значка, чтобы края не были видны.
+    gradient = Image.new("RGBA", (432, 432))
+    gdraw = ImageDraw.Draw(gradient)
+    for y in range(432):
+        t = y / 431
+        gdraw.line([(0, y), (432, y)], fill=(int(70 + (36 - 70) * t), int(166 + (112 - 166) * t), int(247 + (214 - 247) * t), 255))
+    for density, size in {"mdpi":108,"hdpi":162,"xhdpi":216,"xxhdpi":324,"xxxhdpi":432}.items():
+        save_png(gradient.resize((size, size), Image.Resampling.LANCZOS),
+                 ANDROID / f"res/mipmap-{density}/ic_launcher_bg_ny.png")
 
     values = ANDROID / "res/values"
     values.mkdir(parents=True, exist_ok=True)
@@ -92,7 +108,7 @@ if ANDROID.is_dir():
     (adaptive_dir / "ic_launcher.xml").write_text(
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n'
-        '    <background android:drawable="@color/ic_launcher_background" />\n'
+        '    <background android:drawable="@mipmap/ic_launcher_bg_ny" />\n'
         '    <foreground android:drawable="@mipmap/ic_launcher_foreground" />\n'
         '    <monochrome android:drawable="@drawable/ic_stat_axml" />\n'
         '</adaptive-icon>\n', encoding="utf-8")
@@ -138,7 +154,7 @@ if ANDROID.is_dir():
 # Заставка при запуске: тёмный фон AXML и круглый логотип (как окно загрузки на компьютере), а не белый экран.
 if ANDROID.is_dir():
     DARK = "#17212b"
-    logo = icon.copy()
+    logo = ny.copy()
     mask = Image.new("L", (512, 512), 0)
     ImageDraw.Draw(mask).ellipse((0, 0, 511, 511), fill=255)
     logo.putalpha(mask)
