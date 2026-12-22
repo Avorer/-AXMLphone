@@ -317,6 +317,19 @@ public class ApkUpdaterPlugin extends Plugin {
         call.resolve(inspectApk(apk));
     }
 
+    // Открыть страницу релизов в браузере (ссылка «GitHub» в сообщениях об ошибке); только адреса Avorer на GitHub
+    @PluginMethod
+    public void openUrl(PluginCall call) {
+        String address = call.getString("url");
+        if (address == null || !address.startsWith("https://github.com/Avorer/")) { call.reject("Адрес не разрешён"); return; }
+        try {
+            Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(address));
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getActivity().startActivity(intent);
+            call.resolve();
+        } catch (Exception e) { call.reject("Не удалось открыть ссылку: " + e.getMessage(), e); }
+    }
+
     // Запасной путь: обычный системный установщик, если окно подтверждения PackageInstaller не появилось.
     @PluginMethod
     public void openInstaller(PluginCall call) {

@@ -12,3 +12,4 @@
 #updRoot .outline-button { margin-top: 8px; }
 .upd-notes::-webkit-scrollbar { width: 6px; }
 .upd-notes::-webkit-scrollbar-thumb { border-radius: 3px; background: rgba(127, 127, 127, .4); }
+.upd-link { color: #3390ec; text-decoration: underline; cursor: pointer; }
