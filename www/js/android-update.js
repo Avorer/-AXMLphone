@@ -52,8 +52,8 @@
   }
   function view() {
     var h = '<div class="upd-line">Установлена версия <b>' + esc(state.current || "—") + '</b></div>';
-    h += '<div class="upd-status' + (state.status === "error" ? " upd-err" : "") + '">' + esc(statusText()) + '</div>';
-    if (state.message) h += '<div class="upd-status' + (state.messageError ? " upd-err" : "") + '">' + esc(state.message) + '</div>';
+    h += '<div class="upd-status' + (state.status === "error" ? " upd-err" : "") + '">' + rich(statusText()) + '</div>';
+    if (state.message) h += '<div class="upd-status' + (state.messageError ? " upd-err" : "") + '">' + rich(state.message) + '</div>';
     if ((state.status === "available" || state.status === "downloading" || state.status === "ready") && state.notes) {
       h += '<div class="upd-notes-title">Что нового</div><div class="upd-notes">' + esc(cleanNotes(state.notes)) + '</div>';
     }
@@ -72,10 +72,21 @@
     if (state.status !== "installing") h += '<button id="updBack" class="outline-button full" type="button">Назад</button>';
     return h;
   }
+  // слово GitHub в сообщениях об ошибке — ссылка на последний релиз приложения
+  var RELEASES = "https://github.com/Avorer/AXMLPhone/releases/latest";
+  function rich(text) { return esc(text).replace(/GitHub/g, '<a class="upd-link" href="' + RELEASES + '" data-ext="1">GitHub</a>'); }
+  function openReleases(event) {
+    var node = event.target;
+    while (node && node.getAttribute && node.getAttribute("data-ext") !== "1") node = node.parentNode;
+    if (!node || !node.getAttribute) return;
+    event.preventDefault();
+    if (api && api.openUrl) { api.openUrl({ url: RELEASES }).catch(function () { window.open(RELEASES, "_blank"); }); } else window.open(RELEASES, "_blank");
+  }
   function paint() {
     var root = el("updRoot");
     if (!root) return;
     root.innerHTML = view();
+    root.onclick = openReleases;
     if (el("updGo")) el("updGo").onclick = download;
     if (el("updInstall")) el("updInstall").onclick = install;
     if (el("updCheck")) el("updCheck").onclick = function () { check(); };
