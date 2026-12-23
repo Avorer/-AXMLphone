@@ -94,6 +94,8 @@ import java.util.Set;
 public class ApkUpdaterPlugin extends Plugin {
     static final String ACTION_RESULT = "__PACKAGE__.APK_INSTALL_RESULT";
     static ApkUpdaterPlugin current;
+    static int openSession = -1;          // сессия PackageInstaller, которая ждёт подтверждения
+    static int confirmedSession = -1;     // для неё окно подтверждения уже показано
 
     @Override
     public void load() {
@@ -330,11 +332,29 @@ public class ApkUpdaterPlugin extends Plugin {
         } catch (Exception e) { call.reject("Не удалось открыть ссылку: " + e.getMessage(), e); }
     }
 
+    // Закрывает все незавершённые сессии установки AXML: две одновременные установки (сессия и обычный установщик) роняют «Установщик пакетов»
+    static void abandonSessions(android.content.Context context) {
+        try {
+            PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+            for (PackageInstaller.SessionInfo info : installer.getMySessions()) {
+                try { installer.abandonSession(info.getSessionId()); } catch (Exception ignored) {}
+            }
+        } catch (Exception ignored) {}
+        openSession = -1; confirmedSession = -1;
+    }
+
+    @PluginMethod
+    public void cancelInstall(PluginCall call) {
+        abandonSessions(getContext());
+        call.resolve();
+    }
+
     // Запасной путь: обычный системный установщик, если окно подтверждения PackageInstaller не появилось.
     @PluginMethod
     public void openInstaller(PluginCall call) {
         File apk = apkFile(call.getString("fileName", "axml-update.apk"));
         if (!apk.isFile() || apk.length() == 0) { call.reject("Файл APK не найден"); return; }
+        abandonSessions(getContext());   // сначала закрываем сессию PackageInstaller, иначе установщики мешают друг другу
         try {
             Uri uri = androidx.core.content.FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".apkprovider", apk);
             Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -358,10 +378,12 @@ public class ApkUpdaterPlugin extends Plugin {
         PackageInstaller.Session session = null;
         try {
             PackageInstaller installer = getContext().getPackageManager().getPackageInstaller();
+            abandonSessions(getContext());   // хвосты прошлых попыток
             PackageInstaller.SessionParams params = new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
             params.setAppPackageName(getContext().getPackageName());
             params.setSize(apk.length());
             int id = installer.createSession(params);
+            openSession = id;
             session = installer.openSession(id);
             try (InputStream in = new FileInputStream(apk); OutputStream out = session.openWrite("axml-update.apk", 0, apk.length())) {
                 byte[] buffer = new byte[65536];
@@ -400,7 +422,11 @@ public class ApkInstallReceiver extends BroadcastReceiver {
         String detail = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE);
         if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
             Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+            int sid = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+            if (sid != -1 && ApkUpdaterPlugin.openSession != -1 && sid != ApkUpdaterPlugin.openSession) return;   // сессия уже закрыта
+            if (sid != -1 && sid == ApkUpdaterPlugin.confirmedSession) return;   // окно подтверждения уже показано
             if (confirm != null) {
+                ApkUpdaterPlugin.confirmedSession = sid;
                 try {
                     // из окна приложения: так Android 10+ не блокирует показ окна подтверждения
                     android.app.Activity visible = ApkUpdaterPlugin.activity();
@@ -410,6 +436,10 @@ public class ApkInstallReceiver extends BroadcastReceiver {
                 catch (Exception e) { ApkUpdaterPlugin.report("error", "Не удалось открыть окно подтверждения Android: " + e.getMessage(), status); }
             }
             return;
+        }
+        {
+            int sid2 = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+            if (sid2 != -1 && ApkUpdaterPlugin.openSession != -1 && sid2 != ApkUpdaterPlugin.openSession) return;   // ответ закрытой сессии не нужен
         }
         if (status == PackageInstaller.STATUS_SUCCESS) { ApkUpdaterPlugin.report("success", "Обновление установлено.", status); return; }
         String text;

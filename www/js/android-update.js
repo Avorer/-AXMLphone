@@ -204,25 +204,25 @@
           paint();
         });
       }
-      state.status = "installing"; paint();
+      state.status = "installing"; state.fallback = false; paint();
       return api.install({ fileName: state.fileName }).then(function (r2) {
         if (r2 && r2.permissionRequired) {
           state.status = "ready"; state.message = "Разрешите AXML устанавливать приложения в настройках Android."; paint();
           return;
         }
-        // дальше ответ приходит событием installStatus; если за 15 секунд ответа нет, открываем обычный системный установщик
+        // дальше ответ приходит событием installStatus; если за 30 секунд ответа нет, открываем обычный системный установщик
         state.message = "Ожидаем подтверждение Android…"; state.waiting = true; paint();
         window.setTimeout(function () {
           if (!state.waiting || state.status !== "installing") return;
-          state.waiting = false;
+          state.waiting = false; state.fallback = true;   // дальше ответы PackageInstaller игнорируем: сессия закрывается при открытии обычного установщика
           state.message = "Android не показал окно подтверждения. Открываем обычный установщик…"; paint();
           var open = api.openInstaller ? api.openInstaller({ fileName: state.fileName }) : Promise.reject(new Error("не поддерживается"));
           open.catch(function (err) {
-            state.status = "ready"; state.messageError = true;
+            state.fallback = false; state.status = "ready"; state.messageError = true;
             state.message = ((err && err.message) || "Не удалось открыть установщик.") + " Скачайте APK из релиза на GitHub и установите его вручную.";
             paint(); notify();
           });
-        }, 15000);
+        }, 30000);
       });
     }).catch(function (e) {
       state.status = "ready"; state.message = (e && e.message) || "Не удалось запустить установку."; state.messageError = true;
@@ -230,7 +230,7 @@
     });
   }
   function onInstallStatus(event) {
-    if (!event) return;
+    if (!event || state.fallback) return;
     state.waiting = false;
     if (event.status === "confirm") { state.status = "installing"; state.message = event.message || ""; state.messageError = false; }
     else if (event.status === "success") { state.status = "installing"; state.message = event.message || ""; state.messageError = false; }
