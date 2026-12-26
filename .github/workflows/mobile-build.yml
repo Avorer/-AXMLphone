@@ -123,23 +123,13 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-meta
-          notes="$(cat <<'EOF'
-- Плеер голосовых: гс проигрываются по очереди сверху вниз, новые подхватываются на лету
-- Узкая панель плеера под шапкой чата: назад, пауза, вперёд, отправитель, дата и время, время гс, закрыть
-- Исправлена синяя точка «не прослушано» у автора голосового: повтор отправки при обрыве связи и досылка ранее прослушанного
-EOF
-          )"
-          python3 mobile/make-update-json.py android/app/build/outputs/apk/release/app-release.apk "$GITHUB_REF_NAME" "${{ steps.ver.outputs.code }}" "$notes" > release-meta/update.json
+          python3 mobile/make-update-json.py android/app/build/outputs/apk/release/app-release.apk "$GITHUB_REF_NAME" "${{ steps.ver.outputs.code }}" "$(git log -1 --pretty=%s)" > release-meta/update.json
           cat release-meta/update.json
       - uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           name: AXML ${{ github.ref_name }}
-          generate_release_notes: false
-          body: |
-            - Плеер голосовых: гс проигрываются по очереди сверху вниз, новые подхватываются на лету
-            - Узкая панель плеера под шапкой чата: назад, пауза, вперёд, отправитель, дата и время, время гс, закрыть
-            - Исправлена синяя точка «не прослушано» у автора голосового: повтор отправки при обрыве связи и досылка ранее прослушанного
+          generate_release_notes: true
           files: |
             android/app/build/outputs/apk/release/app-release.apk
             release-meta/update.json
